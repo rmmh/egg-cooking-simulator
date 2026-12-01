@@ -128,6 +128,27 @@ export const VESSEL_PRESETS: {
   },
 ];
 
+export const DEFAULT_REGIMES: { stages: StageDef[]; cycles: number }[] = [
+  {
+    stages: [
+      { temperature: 100, minutes: 2, medium: "water" },
+      { temperature: 30, minutes: 2, medium: "water" },
+    ],
+    cycles: 8,
+  },
+  { stages: [{ temperature: 100, minutes: 12, medium: "water" }], cycles: 1 },
+  { stages: [{ temperature: 100, minutes: 6, medium: "water" }], cycles: 1 },
+  { stages: [{ temperature: 65, minutes: 60, medium: "water" }], cycles: 1 },
+  { stages: [{ temperature: 68, minutes: 30, medium: "water" }], cycles: 1 },
+  {
+    stages: [
+      { temperature: 80, minutes: 5, medium: "water" },
+      { temperature: 60, minutes: 10, medium: "water" },
+    ],
+    cycles: 1,
+  },
+];
+
 export const EGG_PRESETS = [
   { id: "paper", label: "Paper (95 g)", width: 50, length: 70, yolk: 15 },
   { id: "small", label: "Small (45 g)", width: 40, length: 53, yolk: 12.5 },
@@ -209,124 +230,247 @@ export function boilingPointC(altitudeMeters: number): number {
   return 1 / invT - 273.15;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-
-function toBase64Url(str: string): string {
-  const bytes = new TextEncoder().encode(str);
+function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(b64: string): string {
+function base64UrlToBytes(b64: string): Uint8Array {
   const padded = b64.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(padded);
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-// Compact positional JSON tuple -> base64url hash (#r=...)
-// Format v1: [1, regime, stagesFlat, cycles, width, length, yolk, initial, scaleBit, altitude, unitsBit, potTuple?, extras?]
+const F_STAGES = 1 << 3;
+const F_EGG = 1 << 4;
+const F_INIT = 1 << 5;
+const F_ALT = 1 << 6;
+const F_POT = 1 << 7;
+
+function stagesMatchDefault(
+  regime: number,
+  stages: StageDef[],
+  cycles: number,
+): boolean {
+  const def = DEFAULT_REGIMES[regime];
+  if (!def || def.cycles !== cycles || def.stages.length !== stages.length)
+    return false;
+  return def.stages.every((d, i) => {
+    const s = stages[i];
+    return (
+      Math.round(d.temperature * 10) === Math.round(s.temperature * 10) &&
+      Math.round(d.minutes * 20) === Math.round(s.minutes * 20) &&
+      (d.medium ?? "water") === (s.medium ?? "water")
+    );
+  });
+}
+
+function matchEggPreset(width: number, length: number, yolk: number): number {
+  return EGG_PRESETS.findIndex(
+    (p) =>
+      Math.round(p.width * 10) === Math.round(width * 10) &&
+      Math.round(p.length * 10) === Math.round(length * 10) &&
+      Math.round(p.yolk * 10) === Math.round(yolk * 10),
+  );
+}
+
+// Binary v2 format (#r=<base64url>):
+// Byte 0: [version:3 (=2)][regime:3][scale:1][units:1]
+// Byte 1: [cooldown:3][F_STAGES:1][F_EGG:1][F_INIT:1][F_ALT:1][F_POT:1]
+// Followed by optional blocks in flag order. Trailing bytes are ignored for
+// forward-compatible extensions.
 export function encodeRecipe(state: RecipeState): string {
-  const stagesFlat: number[] = [];
-  const mediaBits: number[] = [];
-  let hasMedia = false;
-  for (const s of state.stages) {
-    stagesFlat.push(r2(s.temperature), r2(s.minutes));
-    const m = Math.max(0, MEDIA_LIST.indexOf(s.medium ?? "water"));
-    if (m > 0) hasMedia = true;
-    mediaBits.push(m);
-  }
-  const tuple: unknown[] = [
-    1,
-    state.regime,
-    stagesFlat,
-    state.cycles,
-    r2(state.width),
-    r2(state.length),
-    r2(state.yolk),
-    r2(state.initial),
-    state.scale === "celsius" ? 1 : 0,
-    Math.round(state.altitude),
-    state.units === "imperial" ? 1 : 0,
-  ];
-  const potTuple = state.pot.enabled
-    ? [
-        state.pot.eggs,
-        r2(state.pot.waterLiters),
-        Math.max(0, PAN_LIST.indexOf(state.pot.panMaterial)),
-        r2(state.pot.panKg),
-        Math.round(state.pot.heaterWatts),
-        r2(state.pot.coldWaterLiters),
-        state.pot.refreshCold ? 1 : 0,
-        state.pot.circulated ? 1 : 0,
-      ]
-    : null;
+  const out: number[] = [];
+  const pushU16 = (v: number) => {
+    const u = Math.max(0, Math.min(0xffff, Math.round(v)));
+    out.push(u & 0xff, (u >> 8) & 0xff);
+  };
+  const pushI16 = (v: number) => {
+    const i = Math.max(-32768, Math.min(32767, Math.round(v)));
+    out.push(i & 0xff, (i >> 8) & 0xff);
+  };
+
+  const regime = Math.max(0, Math.min(5, state.regime));
+  const b0 =
+    2 |
+    (regime << 3) |
+    (state.scale === "celsius" ? 1 << 6 : 0) |
+    (state.units === "imperial" ? 1 << 7 : 0);
+
+  const customStages = !stagesMatchDefault(regime, state.stages, state.cycles);
+  const eggPresetIdx = matchEggPreset(state.width, state.length, state.yolk);
+  const nonDefaultEgg = eggPresetIdx !== 0; // 0 is Paper default (50x70x15)
+  const nonDefaultInit = Math.round(state.initial * 10) !== 200;
+  const nonDefaultAlt = Math.round(state.altitude) !== 0;
   const cdIdx = Math.max(0, COOLDOWN_LIST.indexOf(state.cooldown));
-  if (potTuple || cdIdx > 0 || hasMedia) {
-    tuple.push(potTuple);
-    if (cdIdx > 0 || hasMedia) {
-      tuple.push([cdIdx, hasMedia ? mediaBits : null]);
+
+  const b1 =
+    cdIdx |
+    (customStages ? F_STAGES : 0) |
+    (nonDefaultEgg ? F_EGG : 0) |
+    (nonDefaultInit ? F_INIT : 0) |
+    (nonDefaultAlt ? F_ALT : 0) |
+    (state.pot.enabled ? F_POT : 0);
+
+  out.push(b0, b1);
+
+  if (customStages) {
+    const list = state.stages.slice(0, 255);
+    out.push(Math.max(1, Math.min(255, Math.round(state.cycles))), list.length);
+    for (const s of list) {
+      const t10 = Math.max(0, Math.min(1500, Math.round(s.temperature * 10)));
+      const med = Math.max(0, MEDIA_LIST.indexOf(s.medium ?? "water"));
+      pushU16(t10 | (med << 14));
+      pushU16(Math.max(1, Math.round(s.minutes * 20)));
     }
   }
-  return "#r=" + toBase64Url(JSON.stringify(tuple));
+  if (nonDefaultEgg) {
+    if (eggPresetIdx > 0) {
+      out.push(eggPresetIdx);
+    } else {
+      out.push(0);
+      pushU16(state.width * 10);
+      pushU16(state.length * 10);
+      pushU16(state.yolk * 10);
+    }
+  }
+  if (nonDefaultInit) {
+    pushI16(state.initial * 10);
+  }
+  if (nonDefaultAlt) {
+    pushI16(state.altitude);
+  }
+  if (state.pot.enabled) {
+    const p = state.pot;
+    const matIdx = Math.max(0, PAN_LIST.indexOf(p.panMaterial));
+    const potFlags =
+      (matIdx & 0x0f) | (p.refreshCold ? 1 << 4 : 0) | (p.circulated ? 1 << 5 : 0);
+    out.push(
+      Math.max(1, Math.min(36, Math.round(p.eggs))),
+      potFlags,
+      Math.max(2, Math.min(255, Math.round(p.waterLiters * 10))),
+      Math.max(0, Math.min(255, Math.round(p.panKg * 10))),
+    );
+    pushU16(Math.max(0, Math.round(p.heaterWatts)));
+    out.push(Math.max(2, Math.min(255, Math.round(p.coldWaterLiters * 10))));
+  }
+
+  return "#r=" + bytesToBase64Url(new Uint8Array(out));
 }
 
 export function decodeRecipe(hash: string): RecipeState | null {
   try {
     const match = hash.match(/#r=([A-Za-z0-9_-]+)/);
     if (!match) return null;
-    const raw = JSON.parse(fromBase64Url(match[1]));
-    if (!Array.isArray(raw) || raw[0] !== 1 || raw.length < 11) return null;
-    const stagesFlat = raw[2];
-    if (
-      !Array.isArray(stagesFlat) ||
-      stagesFlat.length < 2 ||
-      stagesFlat.length % 2 !== 0
-    )
-      return null;
-    const extras = Array.isArray(raw[12]) ? raw[12] : null;
-    const mediaBits = extras && Array.isArray(extras[1]) ? extras[1] : null;
-    const stages: StageDef[] = [];
-    for (let i = 0; i < stagesFlat.length; i += 2) {
-      const t = Number(stagesFlat[i]),
-        m = Number(stagesFlat[i + 1]);
-      if (!Number.isFinite(t) || !Number.isFinite(m) || m <= 0) return null;
-      const med = mediaBits
-        ? (MEDIA_LIST[Number(mediaBits[i / 2])] ?? "water")
-        : "water";
-      stages.push({ temperature: t, minutes: m, medium: med });
+    const buf = base64UrlToBytes(match[1]);
+    if (buf.length < 2) return null;
+    let pos = 0;
+    const readU8 = () => {
+      if (pos >= buf.length) throw Error("EOF");
+      return buf[pos++];
+    };
+    const readU16 = () => {
+      if (pos + 2 > buf.length) throw Error("EOF");
+      const v = buf[pos] | (buf[pos + 1] << 8);
+      pos += 2;
+      return v;
+    };
+    const readI16 = () => {
+      const u = readU16();
+      return u & 0x8000 ? u - 0x10000 : u;
+    };
+
+    const b0 = readU8();
+    const version = b0 & 0x07;
+    if (version !== 2) return null;
+    const regime = Math.min(5, (b0 >> 3) & 0x07);
+    const scale: "kelvin" | "celsius" = b0 & (1 << 6) ? "celsius" : "kelvin";
+    const units: UnitSystem = b0 & (1 << 7) ? "imperial" : "metric";
+
+    const b1 = readU8();
+    const cooldown: CooldownMode = COOLDOWN_LIST[b1 & 0x07] ?? "none";
+
+    let stages: StageDef[];
+    let cycles: number;
+    if (b1 & F_STAGES) {
+      cycles = Math.max(1, Math.min(50, readU8()));
+      const count = readU8();
+      if (count < 1) return null;
+      stages = [];
+      for (let i = 0; i < count; i++) {
+        const tm = readU16();
+        const dur = readU16();
+        const temperature = (tm & 0x3fff) / 10;
+        const medium = MEDIA_LIST[(tm >> 14) & 0x03] ?? "water";
+        const minutes = dur / 20;
+        if (minutes <= 0) return null;
+        stages.push({ temperature, minutes, medium });
+      }
+    } else {
+      const def = DEFAULT_REGIMES[regime] ?? DEFAULT_REGIMES[0];
+      stages = def.stages.map((s) => ({ ...s }));
+      cycles = def.cycles;
     }
-    const p = Array.isArray(raw[11]) ? raw[11] : null;
-    const pot: PotSettings = p
-      ? {
-          enabled: true,
-          eggs: Math.max(1, Math.min(36, Number(p[0]) || 1)),
-          waterLiters: Math.max(0.2, Number(p[1]) || 1.5),
-          panMaterial: PAN_LIST[Number(p[2])] ?? "stainless",
-          panKg: Math.max(0, Number(p[3]) || 1.2),
-          heaterWatts: Math.max(0, Number(p[4]) || 0),
-          coldWaterLiters: Math.max(0.2, Number(p[5]) || 1.5),
-          refreshCold: Boolean(p[6]),
-          circulated: Boolean(p[7]),
-        }
-      : { ...DEFAULT_POT };
-    const cooldown: CooldownMode =
-      extras && COOLDOWN_LIST[Number(extras[0])]
-        ? COOLDOWN_LIST[Number(extras[0])]
-        : "none";
+
+    let width = 50,
+      length = 70,
+      yolk = 15;
+    if (b1 & F_EGG) {
+      const tag = readU8();
+      if (tag > 0 && tag < EGG_PRESETS.length) {
+        const preset = EGG_PRESETS[tag];
+        width = preset.width;
+        length = preset.length;
+        yolk = preset.yolk;
+      } else if (tag === 0) {
+        width = Math.max(25, Math.min(90, readU16() / 10));
+        length = Math.max(30, Math.min(110, readU16() / 10));
+        yolk = Math.max(3, Math.min(40, readU16() / 10));
+      } else {
+        return null;
+      }
+    }
+
+    const initial =
+      b1 & F_INIT ? Math.max(0, Math.min(100, readI16() / 10)) : 20;
+    const altitude =
+      b1 & F_ALT ? Math.max(-500, Math.min(6000, readI16())) : 0;
+
+    let pot: PotSettings = { ...DEFAULT_POT };
+    if (b1 & F_POT) {
+      const eggs = Math.max(1, Math.min(36, readU8()));
+      const potFlags = readU8();
+      const waterLiters = Math.max(0.2, readU8() / 10);
+      const panKg = Math.max(0, readU8() / 10);
+      const heaterWatts = readU16();
+      const coldWaterLiters = Math.max(0.2, readU8() / 10);
+      pot = {
+        enabled: true,
+        eggs,
+        waterLiters,
+        panMaterial: PAN_LIST[potFlags & 0x0f] ?? "stainless",
+        panKg,
+        heaterWatts,
+        coldWaterLiters,
+        refreshCold: Boolean(potFlags & (1 << 4)),
+        circulated: Boolean(potFlags & (1 << 5)),
+      };
+    }
+
+    // Trailing bytes (if any, from future v2.x extensions) are intentionally ignored.
     return {
-      regime: Math.max(0, Math.min(5, Number(raw[1]) || 0)),
+      regime,
       stages,
-      cycles: Math.max(1, Math.min(50, Number(raw[3]) || 1)),
+      cycles,
       cooldown,
-      width: Math.max(25, Math.min(90, Number(raw[4]) || 50)),
-      length: Math.max(30, Math.min(110, Number(raw[5]) || 70)),
-      yolk: Math.max(3, Math.min(40, Number(raw[6]) || 15)),
-      initial: Math.max(0, Math.min(100, Number(raw[7]) || 20)),
-      scale: raw[8] === 1 ? "celsius" : "kelvin",
-      altitude: Math.max(-500, Math.min(6000, Number(raw[9]) || 0)),
-      units: raw[10] === 1 ? "imperial" : "metric",
+      width,
+      length,
+      yolk,
+      initial,
+      scale,
+      altitude,
+      units,
       pot,
     };
   } catch {
