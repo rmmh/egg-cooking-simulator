@@ -422,6 +422,21 @@ fieldset m3e-button {
   display: block;
   width: 100%;
   height: clamp(240px, 27vw, 335px);
+  cursor: crosshair;
+}
+
+.probe-tooltip {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(23, 20, 17, 0.78);
+  backdrop-filter: blur(8px);
+  color: #f7f2e8;
+  font: 12px/1.4 "JetBrains Mono", monospace;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .fieldlegend {
@@ -738,38 +753,102 @@ fieldset m3e-button {
   display: inline-block;
 }
 
-/* Exposure Card */
-.compare-wrap {
-  overflow-x: auto;
-  margin-top: 14px;
-  border-radius: 16px;
+/* Side-by-Side Comparison Grid */
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.compare-item {
+  border-radius: 20px;
   background: var(--md-sys-color-surface-container-low);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
 }
 
-.compare-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 12.5px;
+.compare-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.compare-table th,
-.compare-table td {
-  text-align: left;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(214, 203, 185, 0.55);
+.compare-item-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+  min-width: 0;
+}
+
+.compare-item-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.compare-table tr:last-child td {
-  border-bottom: 0;
+.compare-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
-.compare-table th {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.compare-stage {
+  border-radius: 14px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #2b2620 0%, #171411 100%);
+}
+
+.compare-stage canvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+
+.compare-stats {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-stats strong {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+.compare-details {
+  display: block;
+  --m3e-expansion-panel-container-color: var(--md-sys-color-surface-container);
+  --m3e-expansion-panel-shape: 14px;
+  --m3e-expansion-panel-open-shape: 14px;
+}
+
+.compare-breakdown {
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-breakdown div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compare-breakdown strong {
+  color: var(--md-sys-color-on-surface);
+  font-family: "JetBrains Mono", monospace;
 }
 
 .compare-dot {
@@ -777,15 +856,14 @@ fieldset m3e-button {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  margin-right: 7px;
-  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 .compare-rm {
   border: 0;
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 15px;
+  font-size: 16px;
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 999px;
@@ -805,7 +883,7 @@ fieldset m3e-button {
 
 .exposure {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-top: 14px;
 }

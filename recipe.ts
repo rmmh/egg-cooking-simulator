@@ -59,6 +59,8 @@ export interface RecipeState {
   altitude: number; // m
   units: UnitSystem;
   pot: PotSettings;
+  realisticGeometry: boolean;
+  eggAgeDays: number;
 }
 
 export const DEFAULT_POT: PotSettings = {
@@ -500,6 +502,12 @@ export function encodeRecipe(state: RecipeState): string {
     out.push(Math.max(2, Math.min(255, Math.round(p.coldWaterLiters * 10))));
   }
 
+  // Optional trailing v2.1 extension byte for egg physics (ovoid/air cell + age/pH).
+  const ageClamped = Math.max(0, Math.min(31, Math.round(state.eggAgeDays)));
+  if (state.realisticGeometry || ageClamped > 0) {
+    out.push((ageClamped & 0x1f) | (state.realisticGeometry ? 1 << 5 : 0));
+  }
+
   return "#r=" + bytesToBase64Url(new Uint8Array(out));
 }
 
@@ -604,7 +612,15 @@ export function decodeRecipe(hash: string): RecipeState | null {
       };
     }
 
-    // Trailing bytes (if any, from future v2.x extensions) are intentionally ignored.
+    let realisticGeometry = false;
+    let eggAgeDays = 0;
+    if (pos < buf.length) {
+      const ext = readU8();
+      eggAgeDays = ext & 0x1f;
+      realisticGeometry = Boolean(ext & (1 << 5));
+    }
+
+    // Further trailing bytes (if any, from future v2.x extensions) are intentionally ignored.
     return {
       regime,
       stages,
@@ -618,6 +634,8 @@ export function decodeRecipe(hash: string): RecipeState | null {
       altitude,
       units,
       pot,
+      realisticGeometry,
+      eggAgeDays,
     };
   } catch {
     return null;

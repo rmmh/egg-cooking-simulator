@@ -256,6 +256,20 @@
                       >
                     </div>
                     <div id="geometry"></div>
+                    <label class="preset-row"
+                      >Egg age / albumen pH<select id="egg-age">
+                        <option value="0">Fresh · 0 days (pH ~7.7)</option>
+                        <option value="10">Store-bought · 10 days (pH ~8.9)</option>
+                        <option value="21">Aged · 21 days (pH ~9.2 · easy peel)</option>
+                      </select></label
+                    >
+                    <label class="switch-row">
+                      <span>Real ovoid, air cell &amp; buoyant yolk</span>
+                      <m3e-switch
+                        id="egg-realistic"
+                        icons="selected"
+                      ></m3e-switch>
+                    </label>
                   </m3e-expansion-panel>
 
                   <m3e-expansion-panel>
@@ -377,6 +391,7 @@
                     height="350"
                     aria-label="Simulated egg cross-section"
                   ></canvas>
+                  <div id="probe-tooltip" class="probe-tooltip" hidden></div>
                   <div class="fieldlegend">
                     <span id="maximum">100°</span><i></i
                     ><span id="minimum">20°</span>
@@ -578,30 +593,40 @@
                 <div class="card-body">
                   <div class="head">
                     <h2>Method comparison</h2>
-                    <m3e-button
-                      id="compare-clear"
-                      type="button"
-                      variant="text"
-                      size="extra-small"
-                      >Clear all</m3e-button
-                    >
+                    <div class="head-controls">
+                      <m3e-button-group
+                        variant="connected"
+                        size="extra-small"
+                        aria-label="Comparison frame mode"
+                      >
+                        <m3e-button
+                          id="compare-final"
+                          type="button"
+                          variant="tonal"
+                          size="extra-small"
+                          toggle
+                          selected
+                          >Final</m3e-button
+                        >
+                        <m3e-button
+                          id="compare-synced"
+                          type="button"
+                          variant="tonal"
+                          size="extra-small"
+                          toggle
+                          >Synced time</m3e-button
+                        >
+                      </m3e-button-group>
+                      <m3e-button
+                        id="compare-clear"
+                        type="button"
+                        variant="text"
+                        size="extra-small"
+                        >Clear all</m3e-button
+                      >
+                    </div>
                   </div>
-                  <div class="compare-wrap">
-                    <table class="compare-table">
-                      <thead>
-                        <tr>
-                          <th>Method</th>
-                          <th>Time</th>
-                          <th>Yolk center</th>
-                          <th>Yolk texture</th>
-                          <th>Albumen texture</th>
-                          <th>Safety</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody id="compare-body"></tbody>
-                    </table>
-                  </div>
+                  <div id="compare-grid" class="compare-grid"></div>
                 </div>
               </m3e-card>
 
@@ -628,6 +653,10 @@
                   <div class="metric-tile">
                     <span>Yolk surface (equator)</span>
                     <strong id="interface-exposure">—</strong>
+                  </div>
+                  <div class="metric-tile">
+                    <span>Green-ring risk (FeS)</span>
+                    <strong id="green-ring">—</strong>
                   </div>
                 </div>
                 <m3e-expansion-panel class="info-panel">

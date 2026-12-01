@@ -86,12 +86,16 @@ interface ComparedRun {
   id: number;
   label: string;
   color: string;
+  state: RecipeState;
   result: Result;
 }
 
 const COMPARE_COLORS = ["#2d6a4f", "#b55429", "#475b6d", "#8b5470"];
 let nextCompareId = 1;
 let comparisons: ComparedRun[] = [];
+let compareSynced = false;
+let hoverPos: { xMm: number; zMm: number } | null = null;
+let autoRunTimer = 0;
 let units: UnitSystem = "metric";
 let exposure: number[][] = [];
 let result: Result,
@@ -99,6 +103,11 @@ let result: Result,
   optWorker: Worker | null = null,
   timer: number,
   frame = 0;
+
+function scheduleRun() {
+  clearTimeout(autoRunTimer);
+  autoRunTimer = window.setTimeout(() => run(), 240);
+}
 
 function numberBox(
   name: string,
@@ -350,6 +359,7 @@ function stageEditor(
       const rest = readStagesC().filter((_, i) => i !== idx);
       select("regime").selectedIndex = CUSTOM_REGIME;
       renderStages(rest);
+      scheduleRun();
     };
     group.append(remove);
   }
@@ -397,6 +407,8 @@ function readState(): RecipeState {
       lidOn: sw("pot-lid").checked,
       insulated: sw("pot-insulated").checked,
     },
+    realisticGeometry: sw("egg-realistic").checked,
+    eggAgeDays: Number(select("egg-age").value) || 0,
   };
 }
 
@@ -409,6 +421,10 @@ function applyState(s: RecipeState) {
   select("cooldown").value = s.cooldown;
   select("scale").value = s.scale;
   renderGeometryFields(s.width, s.length, s.yolk, s.initial);
+  sw("egg-realistic").checked = s.realisticGeometry;
+  select("egg-age").value = String(
+    s.eggAgeDays >= 16 ? 21 : s.eggAgeDays >= 5 ? 10 : 0,
+  );
   renderPotFields(s.pot, s.altitude);
   updateExposureLabels();
 }
@@ -427,6 +443,7 @@ function switchUnits(next: UnitSystem) {
     updateLegend();
     draw();
   }
+  if (comparisons.length) renderComparisons();
 }
 
 function loadPreset() {
@@ -453,7 +470,7 @@ select("vessel-preset").onchange = () => {
   const s = readState();
   const nextPot: PotSettings = { ...s.pot, ...preset.patch, enabled: true };
   renderPotFields(nextPot, s.altitude);
-  el("status").textContent = "Run to apply vessel & heater settings.";
+  scheduleRun();
 };
 
 select("egg-preset").onchange = () => {
@@ -461,25 +478,28 @@ select("egg-preset").onchange = () => {
   if (!preset) return;
   const initialC = fromDisplayTemp(numVal("initial"), units);
   renderGeometryFields(preset.width, preset.length, preset.yolk, initialC);
-  el("status").textContent = "Run to apply egg dimensions.";
+  scheduleRun();
 };
 
 el("temp-fridge").onclick = () => {
   input("initial").value = String(roundDisplay(toDisplayTemp(4, units), 1));
+  scheduleRun();
 };
 el("temp-room").onclick = () => {
   input("initial").value = String(roundDisplay(toDisplayTemp(20, units), 1));
+  scheduleRun();
 };
 
 select("regime").onchange = () => {
   loadPreset();
-  el("status").textContent = "Run to apply this schedule.";
+  scheduleRun();
 };
 el("add").onclick = () => {
   const list = readStagesC();
   select("regime").selectedIndex = CUSTOM_REGIME;
   list.push({ temperature: 65, minutes: 5, medium: "water" });
   renderStages(list);
+  scheduleRun();
 };
 
 select("opt-style").onchange = () => {
@@ -513,15 +533,22 @@ function currentRunLabel(): string {
 function renderComparisons() {
   const card = el("compare-card");
   card.hidden = comparisons.length === 0;
-  const tbody = el("compare-body");
-  tbody.replaceChildren();
+  const gridEl = el("compare-grid");
+  gridEl.replaceChildren();
+  const q = select("field").value as Field;
+  const activeTime = result ? result.times[frame] : 0;
   for (const item of comparisons) {
     const r = item.result;
-    const [yolkMean, albumenMean] = r.phaseDegree.at(-1)!;
-    const [ovalbumin, ovotransferrin] = r.whiteProteins.at(-1)!;
-    const yolkHardening = r.yolkHardening.at(-1)!;
+    let fIdx = r.times.length - 1;
+    if (compareSynced) {
+      fIdx = r.times.findIndex((t) => t >= activeTime);
+      if (fIdx < 0) fIdx = r.times.length - 1;
+    }
+    const [yolkMean, albumenMean] = r.phaseDegree[fIdx];
+    const [ovalbumin, ovotransferrin] = r.whiteProteins[fIdx];
+    const yolkHardening = r.yolkHardening[fIdx];
     const tex = predictTexture({
-      yolkCenter: r.degree.at(-1)![0],
+      yolkCenter: r.degree[fIdx][0],
       yolkMean,
       yolkHardening,
       albumenMean,
@@ -530,24 +557,49 @@ function renderComparisons() {
       propertyScale: r.propertyScale,
     });
     const peakC = Math.max(...r.temperature.map((row) => row[0]));
-    const finalC = r.temperature.at(-1)![0];
-    const salm = r.pasteurization.at(-1)![0];
-    const mins = (r.times.at(-1)! / 60).toFixed(1) + " min";
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      `<td><i class="compare-dot" style="background:${item.color}"></i>${item.label}</td>` +
-      `<td>${mins}</td>` +
-      `<td>${fmtTemp(finalC, units, 1)} <small>(peak ${fmtTemp(peakC, units, 0)})</small></td>` +
-      `<td>${tex.yolk.state} · ${fmtForce(tex.yolk.hardnessN, units)}</td>` +
-      `<td>${tex.albumen.state} · ${fmtForce(tex.albumen.hardnessN, units)}</td>` +
-      `<td>${salm >= 5 ? "≥ 5-log" : fmtLog(salm)}</td>` +
-      `<td><button type="button" class="compare-rm" aria-label="Remove">×</button></td>`;
-    tr.querySelector("button")!.onclick = () => {
+    const currC = r.temperature[fIdx][0];
+    const salm = r.pasteurization[fIdx][0];
+    const gr = (r.greenRing[fIdx] ?? 0) * 100;
+    const minBath = Math.min(...r.bath);
+    const totalMin = (r.times.at(-1)! / 60).toFixed(1) + " min";
+    const cardEl = document.createElement("div");
+    cardEl.className = "compare-item";
+    cardEl.innerHTML =
+      `<div class="compare-item-head">` +
+      `<div class="compare-item-title"><i class="compare-dot" style="background:${item.color}"></i><span title="${item.label}">${item.label}</span></div>` +
+      `<div class="compare-item-actions">` +
+      `<m3e-button type="button" variant="text" size="extra-small" class="cmp-load">Load</m3e-button>` +
+      `<button type="button" class="compare-rm" aria-label="Remove">×</button>` +
+      `</div></div>` +
+      `<div class="compare-stage"><canvas width="260" height="150"></canvas></div>` +
+      `<div class="compare-stats">` +
+      `<div>Yolk: <strong>${tex.yolk.state}</strong> (${fmtForce(tex.yolk.hardnessN, units)})</div>` +
+      `<div>Albumen: <strong>${tex.albumen.state}</strong> (${fmtForce(tex.albumen.hardnessN, units)})</div>` +
+      `<div>Center: <strong>${fmtTemp(currC, units, 1)}</strong> · Peak ${fmtTemp(peakC, units, 0)}</div>` +
+      `<div>Time: <strong>${totalMin}</strong> · Safety: <strong>${salm >= 5 ? "≥ 5-log" : fmtLog(salm)}</strong></div>` +
+      `</div>` +
+      `<m3e-expansion-panel class="compare-details"><span slot="header">Details</span>` +
+      `<div class="compare-breakdown">` +
+      `<div><span>Yolk gelation</span><strong>${(100 * yolkMean).toFixed(1)}%</strong></div>` +
+      `<div><span>Albumen gelation</span><strong>${(100 * albumenMean).toFixed(1)}%</strong></div>` +
+      `<div><span>Ovotransferrin</span><strong>${(100 * ovotransferrin).toFixed(1)}%</strong></div>` +
+      `<div><span>Ovalbumin</span><strong>${(100 * ovalbumin).toFixed(1)}%</strong></div>` +
+      `<div><span>Yolk hardening</span><strong>${(100 * yolkHardening).toFixed(1)}%</strong></div>` +
+      `<div><span>Green-ring risk</span><strong>${gr.toFixed(0)}%</strong></div>` +
+      `<div><span>Min bath temp</span><strong>${fmtTemp(minBath, units, 1)}</strong></div>` +
+      `</div></m3e-expansion-panel>`;
+    cardEl.querySelector(".compare-rm")!.addEventListener("click", () => {
       comparisons = comparisons.filter((c) => c.id !== item.id);
       renderComparisons();
       draw();
-    };
-    tbody.append(tr);
+    });
+    cardEl.querySelector(".cmp-load")!.addEventListener("click", () => {
+      applyState(item.state);
+      run();
+    });
+    gridEl.append(cardEl);
+    const cv = cardEl.querySelector("canvas") as HTMLCanvasElement;
+    renderEggToCanvas(cv, r, fIdx, q, false);
   }
 }
 
@@ -559,6 +611,7 @@ el("compare-add").onclick = () => {
     id: nextCompareId++,
     label: currentRunLabel(),
     color,
+    state: readState(),
     result,
   });
   renderComparisons();
@@ -570,6 +623,19 @@ el("compare-clear").onclick = () => {
   renderComparisons();
   draw();
 };
+
+el("compare-final").addEventListener("click", () => {
+  compareSynced = false;
+  m3btn("compare-final").selected = true;
+  m3btn("compare-synced").selected = false;
+  renderComparisons();
+});
+el("compare-synced").addEventListener("click", () => {
+  compareSynced = true;
+  m3btn("compare-final").selected = false;
+  m3btn("compare-synced").selected = true;
+  renderComparisons();
+});
 
 el("opt-run").onclick = () => {
   const s = readState();
@@ -617,6 +683,8 @@ el("opt-run").onclick = () => {
         propertyScale: s.scale,
         altitude: s.altitude,
         pot: { ...s.pot, eggs: optEggs },
+        realisticGeometry: s.realisticGeometry,
+        eggAgeDays: s.eggAgeDays,
       },
     },
   });
@@ -717,13 +785,14 @@ function run() {
     propertyScale: s.scale,
     altitude: s.altitude,
     pot: s.pot,
+    realisticGeometry: s.realisticGeometry,
+    eggAgeDays: s.eggAgeDays,
   });
 }
 
-function context(id: string) {
-  const cv = el<HTMLCanvasElement>(id),
-    w = cv.clientWidth,
-    h = cv.clientHeight,
+function canvasCtx(cv: HTMLCanvasElement) {
+  const w = cv.clientWidth || cv.width,
+    h = cv.clientHeight || cv.height,
     dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
@@ -732,26 +801,84 @@ function context(id: string) {
   return { ctx, w, h };
 }
 
-function slice() {
-  const { ctx, w, h } = context("egg"),
-    q = select("field").value as Field;
-  const r = result,
-    a = r.frames[frame][q],
-    low = q === "degree" ? 0 : Math.min(...r.bath, r.temperature[0][0]),
+function context(id: string) {
+  return canvasCtx(el<HTMLCanvasElement>(id));
+}
+
+function sampleEggField(
+  r: Result,
+  frameIdx: number,
+  q: Field,
+  xMm: number,
+  zMm: number,
+): number | null {
+  const a = r.frames[frameIdx][q];
+  const u = Math.abs(xMm) / (r.width / 2);
+  if (r.fullMeridian) {
+    const s = zMm / (r.length / 2);
+    if (Math.abs(s) > 1) return null;
+    const rMax = Math.sqrt(Math.max(0, 1 - s * s)) * (1 - 0.13 * s);
+    if (u > rMax) return null;
+  } else {
+    const v = Math.abs(zMm) / (r.length / 2);
+    if (u * u + v * v > 1) return null;
+  }
+  const gx = u * (r.nr - 1);
+  const gy = r.fullMeridian
+    ? ((zMm + r.length / 2) / r.length) * (r.nz - 1)
+    : (Math.abs(zMm) / (r.length / 2)) * (r.nz - 1);
+  const ix = Math.min(r.nr - 2, Math.max(0, Math.floor(gx)));
+  const iy = Math.min(r.nz - 2, Math.max(0, Math.floor(gy)));
+  const dx = gx - ix,
+    dy = gy - iy;
+  const pixelInYolk =
+    q === "degree" && Math.hypot(Math.abs(xMm), zMm - r.yolkOffset) <= r.yolk;
+  let sum = 0,
+    weight = 0;
+  for (let j = 0; j <= 1; j++)
+    for (let i = 0; i <= 1; i++) {
+      const n = a[(iy + j) * r.nr + ix + i],
+        m = (i ? dx : 1 - dx) * (j ? dy : 1 - dy);
+      if (q === "degree") {
+        const nodeZ = r.fullMeridian
+          ? -r.length / 2 + (r.length * (iy + j)) / (r.nz - 1)
+          : ((r.length / 2) * (iy + j)) / (r.nz - 1);
+        const nodeInYolk =
+          Math.hypot(
+            ((r.width / 2) * (ix + i)) / (r.nr - 1),
+            nodeZ - r.yolkOffset,
+          ) <= r.yolk;
+        if (nodeInYolk !== pixelInYolk) continue;
+      }
+      if (Number.isFinite(n)) {
+        sum += m * n;
+        weight += m;
+      }
+    }
+  if (!weight) {
+    const nearestNode = a[Math.round(gy) * r.nr + Math.round(gx)];
+    return Number.isFinite(nearestNode) ? nearestNode : r.bath[frameIdx];
+  }
+  return sum / weight;
+}
+
+function renderEggToCanvas(
+  cv: HTMLCanvasElement,
+  r: Result,
+  frameIdx: number,
+  q: Field,
+  showLabels = true,
+) {
+  const { ctx, w, h } = canvasCtx(cv);
+  const low = q === "degree" ? 0 : Math.min(...r.bath, r.temperature[0][0]),
     high = q === "degree" ? 1 : Math.max(...r.bath, r.temperature[0][0]);
-  el("minimum").textContent =
-    q === "degree"
-      ? "0"
-      : Math.round(toDisplayTemp(low, units)) + (units === "imperial" ? "°F" : "°C");
-  el("maximum").textContent =
-    q === "degree"
-      ? "1"
-      : Math.round(toDisplayTemp(high, units)) + (units === "imperial" ? "°F" : "°C");
-  const scale = Math.min((h - 44) / r.length, (w - 90) / r.width),
+  const padX = showLabels ? 90 : 20,
+    padY = showLabels ? 44 : 18;
+  const scale = Math.min((h - padY) / r.length, (w - padX) / r.width),
     rx = (r.width * scale) / 2,
     rz = (r.length * scale) / 2;
-  const nx = Math.ceil(2 * rx),
-    ny = Math.ceil(2 * rz),
+  const nx = Math.max(2, Math.ceil(2 * rx)),
+    ny = Math.max(2, Math.ceil(2 * rz)),
     buf = document.createElement("canvas");
   buf.width = nx;
   buf.height = ny;
@@ -759,51 +886,14 @@ function slice() {
     img = bc.createImageData(nx, ny);
   for (let y = 0; y < ny; y++)
     for (let x = 0; x < nx; x++) {
-      const u = Math.abs(((x + 0.5) / nx) * 2 - 1),
-        v = Math.abs(((y + 0.5) / ny) * 2 - 1);
-      if (u * u + v * v > 1) continue;
-      const gx = u * (r.nr - 1),
-        gy = v * (r.nz - 1),
-        ix = Math.floor(gx),
-        iy = Math.floor(gy),
-        dx = gx - ix,
-        dy = gy - iy;
-      const pixelInYolk =
-        q === "degree" &&
-        Math.hypot((u * r.width) / 2, (v * r.length) / 2) <= r.yolk;
-      let sum = 0,
-        weight = 0;
-      for (let j = 0; j <= 1; j++)
-        for (let i = 0; i <= 1; i++) {
-          const n = a[(iy + j) * r.nr + ix + i],
-            m = (i ? dx : 1 - dx) * (j ? dy : 1 - dy);
-          if (q === "degree") {
-            const nodeInYolk =
-              Math.hypot(
-                ((r.width / 2) * (ix + i)) / (r.nr - 1),
-                ((r.length / 2) * (iy + j)) / (r.nz - 1),
-              ) <= r.yolk;
-            if (nodeInYolk !== pixelInYolk) continue;
-          }
-          if (Number.isFinite(n)) {
-            sum += m * n;
-            weight += m;
-          }
-        }
-      if (!weight && q === "degree") {
-        const nearestNode = a[Math.round(gy) * r.nr + Math.round(gx)];
-        if (Number.isFinite(nearestNode)) {
-          sum = nearestNode;
-          weight = 1;
-        }
-      }
+      const xMm = (((x + 0.5) / nx) * 2 - 1) * (r.width / 2);
+      // Canvas y goes downward; physical z goes upward (+length/2 at top).
+      const zMm = (1 - ((y + 0.5) / ny) * 2) * (r.length / 2);
+      const val = sampleEggField(r, frameIdx, q, xMm, zMm);
+      if (val === null) continue;
       const p = Math.max(
           0,
-          Math.min(
-            4,
-            (4 * ((weight ? sum / weight : r.bath[frame]) - low)) /
-              (high - low || 1),
-          ),
+          Math.min(4, (4 * (val - low)) / (high - low || 1)),
         ),
         k = Math.min(3, Math.floor(p));
       const at = (y * nx + x) * 4;
@@ -819,12 +909,47 @@ function slice() {
   ctx.strokeStyle = "#fff7ccaa";
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, rz, 0, 0, 2 * Math.PI);
+  if (r.fullMeridian) {
+    for (let k = 0; k <= 120; k++) {
+      const a = (k / 120) * Math.PI * 2;
+      const s = Math.sin(a);
+      const px = cx + rx * Math.cos(a) * (1 - 0.13 * s);
+      const py = cy - rz * s;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else {
+    ctx.ellipse(cx, cy, rx, rz, 0, 0, 2 * Math.PI);
+  }
   ctx.stroke();
+  const yolkCy = cy - r.yolkOffset * scale;
   ctx.beginPath();
-  ctx.arc(cx, cy, r.yolk * scale, 0, Math.PI * 2);
+  ctx.arc(cx, yolkCy, r.yolk * scale, 0, Math.PI * 2);
   ctx.stroke();
-  if (w > 355) {
+  if (r.fullMeridian && r.airCellZ > -r.length / 2) {
+    const airY = cy - r.airCellZ * scale;
+    const s = r.airCellZ / (r.length / 2);
+    const halfW = rx * Math.sqrt(Math.max(0, 1 - s * s)) * (1 - 0.13 * s);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "#ffffff88";
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, airY);
+    ctx.lineTo(cx + halfW, airY);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (showLabels && hoverPos) {
+    const hx = cx + hoverPos.xMm * scale;
+    const hy = cy - hoverPos.zMm * scale;
+    ctx.strokeStyle = "#ffffffcc";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (showLabels && w > 355) {
     const label = (x: number, y: number, dir: number, name: string) => {
       ctx.strokeStyle = "#f5f3df88";
       ctx.beginPath();
@@ -836,13 +961,74 @@ function slice() {
       ctx.beginPath();
       ctx.arc(x, y, 2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = "12px monospace";
+      ctx.font = '12px "JetBrains Mono", monospace';
       ctx.textAlign = dir > 0 ? "left" : "right";
       ctx.fillText(name, x + dir * 48, y - 9);
     };
-    label(cx - rx * 0.22, cy + rz * 0.16, -1, "Yolk");
-    label(cx + rx * 0.5, cy - rz * 0.55, 1, "Albumen");
+    label(cx - rx * 0.22, yolkCy + rz * 0.12, -1, "Yolk");
+    label(cx + rx * 0.5, cy - rz * 0.52, 1, "Albumen");
   }
+  return { cx, cy, scale, low, high };
+}
+
+let lastEggGeom = { cx: 0, cy: 0, scale: 1 };
+
+function slice() {
+  const q = select("field").value as Field;
+  const g = renderEggToCanvas(
+    el<HTMLCanvasElement>("egg"),
+    result,
+    frame,
+    q,
+    true,
+  );
+  lastEggGeom = { cx: g.cx, cy: g.cy, scale: g.scale };
+  el("minimum").textContent =
+    q === "degree"
+      ? "0"
+      : Math.round(toDisplayTemp(g.low, units)) +
+        (units === "imperial" ? "°F" : "°C");
+  el("maximum").textContent =
+    q === "degree"
+      ? "1"
+      : Math.round(toDisplayTemp(g.high, units)) +
+        (units === "imperial" ? "°F" : "°C");
+  updateHoverTooltip();
+}
+
+function updateHoverTooltip() {
+  const tip = el("probe-tooltip");
+  if (!result || !hoverPos) {
+    tip.hidden = true;
+    return;
+  }
+  const tVal = sampleEggField(
+    result,
+    frame,
+    "temperature",
+    hoverPos.xMm,
+    hoverPos.zMm,
+  );
+  const xVal = sampleEggField(
+    result,
+    frame,
+    "degree",
+    hoverPos.xMm,
+    hoverPos.zMm,
+  );
+  if (tVal === null || xVal === null) {
+    tip.hidden = true;
+    return;
+  }
+  const distYolk = Math.hypot(hoverPos.xMm, hoverPos.zMm - result.yolkOffset);
+  const region =
+    result.fullMeridian && hoverPos.zMm < result.airCellZ
+      ? "Air cell"
+      : distYolk <= result.yolk
+        ? "Yolk"
+        : "Albumen";
+  tip.hidden = false;
+  tip.textContent = `${region} (r=${fmtLength(distYolk, units)}) · ${fmtTemp(tVal, units, 1)} · X=${(xVal * 100).toFixed(0)}%`;
 }
 
 function chart() {
@@ -984,6 +1170,9 @@ function draw() {
     (exposure[frame][0] / 60).toFixed(1) + " min";
   el("interface-exposure").textContent =
     (exposure[frame][1] / 60).toFixed(1) + " min";
+  const grPct = (result.greenRing[frame] ?? 0) * 100;
+  el("green-ring").textContent =
+    grPct < 1 ? "Low (<1%)" : grPct.toFixed(0) + "%";
   const [yolk, albumen] = result.phaseDegree[frame];
   for (const [id, mean] of [
     ["yolk", yolk],
@@ -1046,7 +1235,6 @@ function draw() {
     const sign = (v: number) => (v >= 0 ? "+" : "");
     pinDelta.hidden = false;
     pinDelta.textContent = `vs. ${base.label}: center ${sign(dTempDisp)}${dTempDisp.toFixed(1)} ${units === "imperial" ? "°F" : "°C"} · yolk hardening ${sign(dHard)}${dHard.toFixed(0)}% · ovalbumin ${sign(dOval)}${dOval.toFixed(0)}%`;
-    renderComparisons();
   } else {
     pinDelta.hidden = true;
   }
@@ -1083,12 +1271,35 @@ function draw() {
 
 el("settings").onsubmit = (e) => {
   e.preventDefault();
+  clearTimeout(autoRunTimer);
   run();
 };
+// Auto-update simulation in the background worker whenever any setup control changes.
+el("settings").addEventListener("input", scheduleRun);
+el("settings").addEventListener("change", scheduleRun);
+
+const eggCanvas = el<HTMLCanvasElement>("egg");
+eggCanvas.addEventListener("pointermove", (e) => {
+  if (!result) return;
+  const rect = eggCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left,
+    y = e.clientY - rect.top;
+  hoverPos = {
+    xMm: (x - lastEggGeom.cx) / lastEggGeom.scale,
+    zMm: (lastEggGeom.cy - y) / lastEggGeom.scale,
+  };
+  slice();
+});
+eggCanvas.addEventListener("pointerleave", () => {
+  hoverPos = null;
+  slice();
+});
+
 el("time-slider").addEventListener("input", () => {
   stop();
   frame = Math.round(el<M3eSliderThumbElement>("time").value ?? 0);
   draw();
+  if (compareSynced && comparisons.length) renderComparisons();
 });
 el("play").addEventListener("change", () => {
   if (!result) return;
@@ -1101,13 +1312,20 @@ el("play").addEventListener("change", () => {
   playBtn.setAttribute("aria-label", "Pause simulation");
   timer = window.setInterval(() => {
     draw();
+    if (compareSynced && comparisons.length) renderComparisons();
     if (frame === result.times.length - 1) stop();
     else frame++;
   }, 70);
 });
-select("field").onchange = draw;
+select("field").onchange = () => {
+  draw();
+  if (comparisons.length) renderComparisons();
+};
 select("quantity").onchange = draw;
-window.addEventListener("resize", draw);
+window.addEventListener("resize", () => {
+  draw();
+  if (comparisons.length) renderComparisons();
+});
 
 // Initialize from URL hash if present, otherwise default paper Periodic preset.
 const fromHash = decodeRecipe(location.hash);

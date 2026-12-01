@@ -394,3 +394,106 @@ const pressRel = solve({
   sampleSeconds: 30,
 });
 assert.ok(pressRel.bath.at(-1) < 106 && pressRel.bath.at(-1) > 100);
+
+// Effective liquid-phase natural convection speeds yolk heating in realistic Celsius mode.
+const convOn = solve({
+  stages: [{ temperature: 100, seconds: 360 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  liquidConvection: true,
+  frames: false,
+  sampleSeconds: 60,
+});
+const convOff = solve({
+  stages: [{ temperature: 100, seconds: 360 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  liquidConvection: false,
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(convOn.temperature.at(-1)[0] > convOff.temperature.at(-1)[0] + 2);
+
+// Full-meridian realistic ovoid geometry with blunt-end air cell and buoyant off-center yolk.
+const realEgg = solve({
+  stages: [{ temperature: 100, seconds: 420 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  realisticGeometry: true,
+  eggAgeDays: 14,
+  frames: true,
+  sampleSeconds: 120,
+});
+assert.equal(realEgg.fullMeridian, true);
+assert.ok(realEgg.yolkOffset > 0);
+assert.ok(realEgg.airCellZ > -58 / 2);
+assert.ok(realEgg.temperature.at(-1).every(Number.isFinite));
+assert.ok(realEgg.degree.at(-1).every(Number.isFinite));
+// Air cell insulates the blunt bottom end relative to the pointed top end.
+const lastFrameT = realEgg.frames.at(-1).temperature;
+const bottomNearT = lastFrameT[Math.round(realEgg.nz * 0.15) * realEgg.nr];
+const topNearT = lastFrameT[Math.round(realEgg.nz * 0.85) * realEgg.nr];
+assert.ok(Number.isFinite(bottomNearT) && Number.isFinite(topNearT));
+assert.ok(bottomNearT < topNearT);
+
+// Egg age increases heat-resistant S-ovalbumin, reducing effective ovalbumin denaturation at 80 C.
+const fresh80 = solve({
+  stages: [{ temperature: 80, seconds: 900 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 20,
+  propertyScale: "celsius",
+  eggAgeDays: 0,
+  frames: true,
+  sampleSeconds: 300,
+});
+const aged80 = solve({
+  stages: [{ temperature: 80, seconds: 900 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 20,
+  propertyScale: "celsius",
+  eggAgeDays: 21,
+  frames: true,
+  sampleSeconds: 300,
+});
+assert.ok(aged80.whiteProteins.at(-1)[0] < fresh80.whiteProteins.at(-1)[0] - 0.15);
+
+// Green-ring (FeS) propensity is high after prolonged boiling, negligible for periodic cooking.
+const overboiled = solve({
+  stages: [{ temperature: 100, seconds: 1200 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 20,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+const periodicMild = solve({
+  stages: Array.from({ length: 16 }, (_, i) => ({
+    temperature: i % 2 === 0 ? 100 : 30,
+    seconds: 120,
+  })),
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 20,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+assert.ok(overboiled.greenRing.at(-1) > 0.7);
+assert.ok(periodicMild.greenRing.at(-1) < 0.15);
+assert.ok(overboiled.greenRing.at(-1) > periodicMild.greenRing.at(-1) * 5);

@@ -53,6 +53,9 @@ export interface SolveConfig {
   propertyScale?: PropertyScale;
   sampleSeconds?: number;
   frames?: boolean;
+  liquidConvection?: boolean;
+  realisticGeometry?: boolean;
+  eggAgeDays?: number;
   stages: StageConfig[];
 }
 
@@ -74,7 +77,11 @@ export interface SolveResult {
   whiteProteins: [number, number][];
   yolkHardening: number[];
   pasteurization: [number, number][];
+  greenRing: number[];
   propertyScale: PropertyScale;
+  fullMeridian: boolean;
+  yolkOffset: number;
+  airCellZ: number;
   boilTemp: number;
   nr: number;
   nz: number;
@@ -98,9 +105,12 @@ export interface OptimizeResult {
   note?: string;
 }
 
+type Region = "yolk" | "albumen" | "airCell";
+
 interface MeshElement {
   ids: [number, number, number];
   inYolk: boolean;
+  region: Region;
   masses: number[];
   weights: number[];
   slots: number[];
@@ -113,6 +123,9 @@ interface Mesh {
   firstBoundary: number;
   dofCount: number;
   robin: boolean;
+  fullMeridian: boolean;
+  yolkOffsetM: number;
+  airCellZM: number;
   boundaryWeights: Float64Array;
   elements: MeshElement[];
   neighbors: number[][];
@@ -139,6 +152,29 @@ export function ovalbuminRate(celsius: number): number {
   return (
     (Math.LN2 / 72) *
     Math.exp(ovalbuminSlope * (1 / 353.15 - 1 / (celsius + 273.15)))
+  );
+}
+
+// S-ovalbumin (heat-resistant form formed during egg aging as albumen pH rises 7.7 -> 9.2):
+// denaturation peak shifted ~8 °C higher than native ovalbumin (Donovan & Mapes 1976).
+export function sOvalbuminRate(celsius: number): number {
+  return ovalbuminRate(celsius - 8);
+}
+
+// Fraction of ovalbumin converted to S-ovalbumin as a function of egg age (days at room/fridge).
+export function sOvalbuminFraction(eggAgeDays = 0): number {
+  const days = Math.max(0, eggAgeDays);
+  return 0.82 * (1 - Math.exp(-days / 14));
+}
+
+// Ferrous sulfide (green-ring) propensity at the yolk-albumen interface:
+// H2S release from albumen cysteine reacts with yolk iron above ~85 °C.
+const greenRingSlope = 150000 / GAS;
+export function greenRingRate(celsius: number): number {
+  if (celsius < 75) return 0;
+  return (
+    (Math.LN2 / 480) *
+    Math.exp(greenRingSlope * (1 / 365.15 - 1 / (celsius + 273.15)))
   );
 }
 
@@ -293,8 +329,13 @@ function makeMesh(
   yolk: number,
   rings: number,
   robin = false,
+  realisticGeometry = false,
+  eggAgeDays = 0,
 ): Mesh {
-  const angles = Math.max(8, Math.round(rings * 0.85));
+  const fullMeridian = realisticGeometry;
+  const angles = fullMeridian
+    ? Math.max(16, Math.round(rings * 1.5))
+    : Math.max(8, Math.round(rings * 0.85));
   const inner = Math.max(
     2,
     Math.min(rings - 2, Math.round((rings * yolk) / radius)),
@@ -307,8 +348,42 @@ function makeMesh(
     z = vector(count);
   const index = (i: number, j: number) =>
     i === 0 ? 0 : 1 + (i - 1) * stride + j;
-  const outer = (angle: number) =>
-    1 / Math.hypot(Math.cos(angle) / radius, Math.sin(angle) / height);
+
+  // For realistic ovoid geometry: yolk floats slightly upward, air cell sits at blunt bottom (z < 0).
+  const age = Math.max(0, Math.min(35, eggAgeDays));
+  const yolkOffsetM = fullMeridian
+    ? Math.min(height - yolk - 0.0025, 0.0015 + 0.00011 * age)
+    : 0;
+  const airCellZM = fullMeridian
+    ? -height * (0.85 - 0.0035 * Math.min(28, age))
+    : -height * 2;
+  r[0] = 0;
+  z[0] = yolkOffsetM;
+
+  // Signed ovoid implicit function: <= 0 inside the egg.
+  // Narushin/Baker-style ovoid: slightly pointed top (z > 0), fuller blunt bottom (z < 0).
+  const insideOvoid = (rx: number, zx: number) => {
+    const s = Math.max(-1, Math.min(1, zx / height));
+    const rMax = radius * Math.sqrt(Math.max(0, 1 - s * s)) * (1 - 0.13 * s);
+    return rx <= rMax + 1e-12 && Math.abs(zx) <= height + 1e-12;
+  };
+
+  const outer = (angle: number) => {
+    if (!fullMeridian) {
+      return 1 / Math.hypot(Math.cos(angle) / radius, Math.sin(angle) / height);
+    }
+    const ca = Math.cos(angle),
+      sa = Math.sin(angle);
+    let lo = yolk,
+      hi = height + radius;
+    for (let k = 0; k < 22; k++) {
+      const mid = (lo + hi) * 0.5;
+      if (insideOvoid(mid * ca, yolkOffsetM + mid * sa)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+
   const elements: MeshElement[] = [];
   const neighbors: number[][] = Array.from({ length: dofCount }, () => []);
   function triangle(ids: [number, number, number], inYolk: boolean) {
@@ -319,6 +394,12 @@ function makeMesh(
     const dr = [z[b] - z[c], z[c] - z[a], z[a] - z[b]];
     const dz = [r[c] - r[b], r[a] - r[c], r[b] - r[a]];
     const sumR = r[a] + r[b] + r[c];
+    const zMid = (z[a] + z[b] + z[c]) / 3;
+    const region: Region = inYolk
+      ? "yolk"
+      : fullMeridian && zMid < airCellZM
+        ? "airCell"
+        : "albumen";
     const weights: number[] = [],
       masses: number[] = [],
       slots: number[] = [];
@@ -337,18 +418,20 @@ function makeMesh(
         slots.push(slot);
       }
     }
-    elements.push({ ids, inYolk, masses, weights, slots });
+    elements.push({ ids, inYolk, region, masses, weights, slots });
   }
+  const angleStart = fullMeridian ? -Math.PI / 2 : 0;
+  const angleSpan = fullMeridian ? Math.PI : Math.PI / 2;
   for (let i = 1; i <= rings; i++) {
     for (let j = 0; j <= angles; j++) {
-      const angle = (Math.PI * j) / (2 * angles);
+      const angle = angleStart + (angleSpan * j) / angles;
       const d =
         i <= inner
           ? (yolk * i) / inner
           : yolk + ((outer(angle) - yolk) * (i - inner)) / (rings - inner);
       const p = index(i, j);
-      r[p] = d * Math.cos(angle);
-      z[p] = d * Math.sin(angle);
+      r[p] = Math.max(0, d * Math.cos(angle));
+      z[p] = yolkOffsetM + d * Math.sin(angle);
       if (j === 0) continue;
       triangle([index(i - 1, j - 1), index(i, j - 1), p], i <= inner);
       if (i > 1)
@@ -365,21 +448,23 @@ function makeMesh(
     boundaryWeights[j + 1] += (len * (r[a] + 2 * r[b])) / 6;
   }
   // Display coordinates use regular sampling. Field integration stays on
-  // the conforming mesh, including the exact equatorial yolk boundary.
+  // the conforming mesh, including the exact yolk boundary.
   function sampler(x: number, y: number): Sampler {
-    const angle = Math.atan2(y, x),
-      dist = Math.hypot(x, y);
+    const dy = y - yolkOffsetM;
+    const angle = Math.atan2(dy, x),
+      dist = Math.hypot(x, dy);
+    if (!fullMeridian && angle < -1e-9) return null;
     const edge = outer(angle);
     if (dist > edge + 1e-12) return null;
     const u =
       dist <= yolk
         ? (inner * dist) / yolk
         : inner + ((rings - inner) * (dist - yolk)) / (edge - yolk);
-    const v = (angle * angles) / (Math.PI / 2);
-    const i = Math.min(rings - 1, Math.floor(u)),
-      j = Math.min(angles - 1, Math.floor(v));
-    const f = u - i,
-      g = v - j;
+    const v = ((angle - angleStart) * angles) / angleSpan;
+    const i = Math.min(rings - 1, Math.max(0, Math.floor(u))),
+      j = Math.min(angles - 1, Math.max(0, Math.floor(v)));
+    const f = Math.max(0, Math.min(1, u - i)),
+      g = Math.max(0, Math.min(1, v - j));
     const ids = [
       index(i, j),
       index(i + 1, j),
@@ -398,6 +483,9 @@ function makeMesh(
     firstBoundary,
     dofCount,
     robin,
+    fullMeridian,
+    yolkOffsetM,
+    airCellZM,
     boundaryWeights,
     elements,
     neighbors,
@@ -408,12 +496,18 @@ function makeMesh(
   };
 }
 
-function heatStepper(mesh: Mesh, initial: number, kelvinFits: boolean) {
+function heatStepper(
+  mesh: Mesh,
+  initial: number,
+  kelvinFits: boolean,
+  liquidConvection: boolean,
+) {
   const {
     count,
     firstBoundary,
     dofCount: n,
     robin,
+    fullMeridian,
     boundaryWeights,
     elements,
     neighbors,
@@ -436,19 +530,50 @@ function heatStepper(mesh: Mesh, initial: number, kelvinFits: boolean) {
       out[i] = value;
     }
   }
-  function advance(dt: number, bath: number, h = 0): number {
+  function advance(
+    dt: number,
+    bath: number,
+    h = 0,
+    yolkDose?: Float64Array,
+    whiteDose?: Float64Array,
+  ): number {
     diag.fill(0);
     off.fill(0);
     rhs.fill(0);
     if (!robin) temperature.fill(bath, firstBoundary);
-    for (const { ids, inYolk, masses, weights, slots } of elements) {
-      const t =
-        (temperature[ids[0]] + temperature[ids[1]] + temperature[ids[2]]) / 3 +
-        (kelvinFits ? 273.15 : 0);
-      const k = inYolk ? 0.395 + 0.0008 * t : 0.5125 + 0.0013 * t;
-      const capacity = inYolk
-        ? 3120 * (1037.3 - 0.1386 * t - 0.0023 * t * t)
-        : 3800 * (1043.3 - 0.0115 * t - 0.0041 * t * t);
+    let buoyancy = 0;
+    if (liquidConvection) {
+      let tMin = Infinity,
+        tMax = -Infinity;
+      for (let i = 0; i < count; i++) {
+        if (temperature[i] < tMin) tMin = temperature[i];
+        if (temperature[i] > tMax) tMax = temperature[i];
+      }
+      // Rayleigh-scaled buoyancy factor: 0 for tiny ΔT (preserves exact conduction limit).
+      buoyancy = Math.min(1, Math.max(0, (tMax - tMin) / 20));
+    }
+    for (const { ids, inYolk, region, masses, weights, slots } of elements) {
+      const tRaw =
+        (temperature[ids[0]] + temperature[ids[1]] + temperature[ids[2]]) / 3;
+      const t = tRaw + (kelvinFits ? 273.15 : 0);
+      let k: number;
+      let capacity: number;
+      if (region === "airCell") {
+        k = 0.028;
+        capacity = 1200; // air ρ*cp ≈ 1.2 * 1005 J/(m^3 K)
+      } else {
+        k = inYolk ? 0.395 + 0.0008 * t : 0.5125 + 0.0013 * t;
+        if (liquidConvection && buoyancy > 1e-4 && yolkDose && whiteDose) {
+          const doseArr = inYolk ? yolkDose : whiteDose;
+          const dAvg = (doseArr[ids[0]] + doseArr[ids[1]] + doseArr[ids[2]]) / 3;
+          const ungelled = Math.exp(-dAvg); // 1 - X
+          const cConv = inYolk ? 0.45 : 1.4;
+          k *= 1 + buoyancy * cConv * ungelled * ungelled;
+        }
+        capacity = inYolk
+          ? 3120 * (1037.3 - 0.1386 * t - 0.0023 * t * t)
+          : 3800 * (1043.3 - 0.0115 * t - 0.0041 * t * t);
+      }
       for (let a = 0; a < 3; a++) {
         const i = ids[a];
         if (i >= n) continue;
@@ -496,12 +621,13 @@ function heatStepper(mesh: Mesh, initial: number, kelvinFits: boolean) {
       norm = next;
     }
     if (!robin) return 0;
-    // Exact 3D heat absorbed by one egg over dt (J): 4*pi = 2*pi rotation * 2 reflection.
+    // Exact 3D heat absorbed by one egg over dt (J):
+    // fullMeridian spans -pi/2..pi/2 (2*pi rotation); quarter meridian also reflects (4*pi).
     let flux = 0;
     for (let j = 0; j < boundaryWeights.length; j++) {
       flux += boundaryWeights[j] * (bath - temperature[firstBoundary + j]);
     }
-    return 4 * Math.PI * dt * h * flux;
+    return (fullMeridian ? 2 : 4) * Math.PI * dt * h * flux;
   }
   return { temperature, advance };
 }
@@ -516,9 +642,22 @@ export function solve(config: SolveConfig): SolveResult {
     step = 2,
     altitude = 0,
     pot = null,
+    realisticGeometry = false,
+    eggAgeDays = 0,
     stages,
   } = config;
-  const geometry = [width, length, yolk, initial, resolution, step, altitude];
+  const kelvinFits = config.propertyScale !== "celsius";
+  const liquidConvection = config.liquidConvection ?? !kelvinFits;
+  const geometry = [
+    width,
+    length,
+    yolk,
+    initial,
+    resolution,
+    step,
+    altitude,
+    eggAgeDays,
+  ];
   if (
     !geometry.every(Number.isFinite) ||
     initial < -20 ||
@@ -549,14 +688,25 @@ export function solve(config: SolveConfig): SolveResult {
   const boilTemp = altitude !== 0 ? boilingPoint(altitude) : 100;
   const radius = width / 2000,
     height = length / 2000;
-  const mesh = makeMesh(radius, height, yolk / 1000, resolution, useRobin);
+  const mesh = makeMesh(
+    radius,
+    height,
+    yolk / 1000,
+    resolution,
+    useRobin,
+    realisticGeometry,
+    eggAgeDays,
+  );
   const { temperature: T, advance } = heatStepper(
     mesh,
     initial,
-    config.propertyScale !== "celsius",
+    kelvinFits,
+    liquidConvection,
   );
+  const fullMeridian = mesh.fullMeridian;
   const nr = resolution + 1,
-    nz = Math.max(8, Math.round((resolution * height) / radius)) + 1;
+    nzHalf = Math.max(8, Math.round((resolution * height) / radius)),
+    nz = fullMeridian ? 2 * nzHalf + 1 : nzHalf + 1;
   const distances = [
     0,
     yolk / 3,
@@ -567,13 +717,19 @@ export function solve(config: SolveConfig): SolveResult {
     (yolk + width / 2) / 2,
     width / 2,
   ];
-  const probes = distances.map((d) => mesh.sampler(d / 1000, 0)!);
-  const grid = Array.from({ length: nr * nz }, (_, i) =>
-    mesh.sampler(
-      (radius * (i % nr)) / (nr - 1),
-      (height * Math.floor(i / nr)) / (nz - 1),
-    ),
+  // Probes sit along the horizontal line through the yolk center.
+  const probes = distances.map(
+    (d) => mesh.sampler(d / 1000, mesh.yolkOffsetM) ?? mesh.sampler(0, mesh.yolkOffsetM)!,
   );
+  const grid = Array.from({ length: nr * nz }, (_, i) => {
+    const ix = i % nr,
+      iz = Math.floor(i / nr);
+    const rx = (radius * ix) / (nr - 1);
+    const zx = fullMeridian
+      ? -height + (2 * height * iz) / (nz - 1)
+      : (height * iz) / (nz - 1);
+    return mesh.sampler(rx, zx);
+  });
   const result: SolveResult = {
     times: [],
     bath: [],
@@ -587,7 +743,11 @@ export function solve(config: SolveConfig): SolveResult {
     whiteProteins: [],
     yolkHardening: [],
     pasteurization: [],
-    propertyScale: config.propertyScale === "celsius" ? "celsius" : "kelvin",
+    greenRing: [],
+    propertyScale: kelvinFits ? "kelvin" : "celsius",
+    fullMeridian,
+    yolkOffset: mesh.yolkOffsetM * 1000,
+    airCellZ: mesh.airCellZM * 1000,
     boilTemp,
     nr,
     nz,
@@ -601,35 +761,41 @@ export function solve(config: SolveConfig): SolveResult {
     throw Error("Sample interval must be positive.");
   let time = 0,
     tick = 1;
+  const fS = sOvalbuminFraction(eggAgeDays);
   // Gelation is local. Integrate the first-order hazard independently for
   // each phase so interpolating across the yolk boundary never blends X.
   const probeDose = vector(probes.length),
     yolkDose = vector(mesh.count),
     whiteDose = vector(mesh.count),
     ovalbuminDose = vector(mesh.count),
+    sOvalbuminDose = vector(mesh.count),
     ovotransferrinDose = vector(mesh.count),
     yolkHardeningDose = vector(mesh.count);
   let centerSalmLog = 0,
-    surfaceSalmLog = 0;
-  // Lumped nodal volumes integrate the axisymmetric r dA measure. Shared
-  // interface nodes contribute separately on the two sides of the interface.
+    surfaceSalmLog = 0,
+    greenRingDose = 0;
+  // Lumped nodal volumes integrate the axisymmetric r dA measure (excluding air cell).
   const phaseWeights: [Float64Array, Float64Array] = [
     vector(mesh.count),
     vector(mesh.count),
   ];
-  for (const { ids, inYolk, masses } of mesh.elements) {
-    const weights = phaseWeights[inYolk ? 0 : 1];
+  for (const { ids, region, masses } of mesh.elements) {
+    if (region === "airCell") continue;
+    const weights = phaseWeights[region === "yolk" ? 0 : 1];
     ids.forEach((id, i) => {
       weights[id] += masses[i];
     });
   }
   for (const weights of phaseWeights) {
     const volume = weights.reduce((sum, weight) => sum + weight, 0);
-    weights.forEach((weight, i) => {
-      weights[i] = weight / volume;
-    });
+    if (volume > 0) {
+      weights.forEach((weight, i) => {
+        weights[i] = weight / volume;
+      });
+    }
   }
   const yolkSurfaceIdx = 4; // distances[4] === yolk
+  const eqRow = fullMeridian ? nzHalf : 0;
   function record(bath: number) {
     const tp = probes.map((p) => p(T));
     result.times.push(time);
@@ -645,9 +811,13 @@ export function solve(config: SolveConfig): SolveResult {
       Math.min(15, centerSalmLog),
       Math.min(15, surfaceSalmLog),
     ]);
+    result.greenRing.push(clamp01(-Math.expm1(-greenRingDose)));
     if (config.frames === false) {
       result.profiles.push(
-        Float32Array.from(grid.slice(0, nr), (p) => (p ? p(T) : NaN)),
+        Float32Array.from(
+          grid.slice(eqRow * nr, (eqRow + 1) * nr),
+          (p) => (p ? p(T) : NaN),
+        ),
       );
       return;
     }
@@ -665,10 +835,11 @@ export function solve(config: SolveConfig): SolveResult {
     );
     result.phaseDegree.push([yolkMean, whiteMean]);
     const ovalMean = clamp01(
-      phaseWeights[1].reduce(
-        (sum, weight, i) => sum + weight * -Math.expm1(-ovalbuminDose[i]),
-        0,
-      ),
+      phaseWeights[1].reduce((sum, weight, i) => {
+        const xNat = -Math.expm1(-ovalbuminDose[i]);
+        const xS = -Math.expm1(-sOvalbuminDose[i]);
+        return sum + weight * ((1 - fS) * xNat + fS * xS);
+      }, 0),
     );
     const ovtMean = clamp01(
       phaseWeights[1].reduce(
@@ -689,13 +860,20 @@ export function solve(config: SolveConfig): SolveResult {
       degree = new Float32Array(grid.length);
     grid.forEach((p, i) => {
       temperature[i] = p ? p(T) : NaN;
-      const d = Math.hypot(
-        ((width / 2) * (i % nr)) / (nr - 1),
-        ((length / 2) * Math.floor(i / nr)) / (nz - 1),
-      );
-      degree[i] = p ? -Math.expm1(-p(d <= yolk ? yolkDose : whiteDose)) : NaN;
+      const ix = i % nr,
+        iz = Math.floor(i / nr);
+      const rxMm = ((width / 2) * ix) / (nr - 1);
+      const zxMm = fullMeridian
+        ? -length / 2 + (length * iz) / (nz - 1)
+        : ((length / 2) * iz) / (nz - 1);
+      const d = Math.hypot(rxMm, zxMm - result.yolkOffset);
+      degree[i] = p
+        ? fullMeridian && zxMm < result.airCellZ
+          ? 0
+          : -Math.expm1(-p(d <= yolk ? yolkDose : whiteDose))
+        : NaN;
     });
-    result.profiles.push(temperature.slice(0, nr));
+    result.profiles.push(temperature.slice(eqRow * nr, (eqRow + 1) * nr));
     result.frames.push({ temperature, degree });
   }
   // Pot/batch vessel state (when potEnabled).
@@ -811,7 +989,7 @@ export function solve(config: SolveConfig): SolveResult {
         else if (circulated) h = 1400;
         else h = potHeaterW > 0 && bath >= 85 ? 2000 : 800;
       }
-      const qEgg = advance(dt, bath, h);
+      const qEgg = advance(dt, bath, h, yolkDose, whiteDose);
       if (isColdStart && hotBathTemp !== null) {
         const rampPower = potEnabled && potHeaterW > 0 ? potHeaterW : 1200;
         const lossHot = potHeatLossWatts(
@@ -875,6 +1053,7 @@ export function solve(config: SolveConfig): SolveResult {
         }
         if (phaseWeights[1][i] > 0) {
           ovalbuminDose[i] += dt * ovalbuminRate(mid);
+          if (fS > 0) sOvalbuminDose[i] += dt * sOvalbuminRate(mid);
           ovotransferrinDose[i] += dt * ovotransferrinRate(mid);
         }
       }
@@ -882,8 +1061,10 @@ export function solve(config: SolveConfig): SolveResult {
         const midProbe = (probes[i](T) + probes[i](previous)) / 2;
         probeDose[i] += dt * frequency(midProbe, distances[i] <= yolk);
         if (i === 0) centerSalmLog += dt * salmonellaRate(midProbe);
-        if (i === yolkSurfaceIdx)
+        if (i === yolkSurfaceIdx) {
           surfaceSalmLog += dt * salmonellaRate(midProbe);
+          greenRingDose += dt * greenRingRate(midProbe);
+        }
       }
       time = next;
       const reachedBoil = isColdStart && bath >= target - 0.1;
