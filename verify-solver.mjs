@@ -1,0 +1,300 @@
+// Run with node verify-solver.mjs. Compare against independently read figure
+// landmarks, a refined discretization, exact isothermal kinetics, texture
+// models, pasteurization, pot/sous-vide dynamics, and air/ice cooldowns.
+import assert from "node:assert/strict";
+import {
+  solve,
+  optimizeSchedule,
+  ovalbuminRate,
+  ovotransferrinRate,
+  yolkHardeningRate,
+  salmonellaRate,
+  boilingPoint,
+} from "./solver.ts";
+import reference from "./figure-reference.json" with { type: "json" };
+
+const constant = (temperature, seconds) => [{ temperature, seconds }];
+const periodic = Array.from({ length: 16 }, (_, i) => ({
+  temperature: i % 2 ? 30 : 100,
+  seconds: 120,
+}));
+
+for (const [name, stages] of Object.entries({
+  hard: constant(100, 720),
+  soft: constant(100, 360),
+  sousVide: constant(65, 3600),
+  periodic,
+})) {
+  const config = { stages, sampleSeconds: 30, frames: false };
+  const baseline = solve(config);
+  const fine = solve({ ...config, resolution: 36, step: 1 });
+  const maxError = (key) =>
+    Math.max(
+      ...baseline.times.flatMap((_, i) =>
+        baseline[key][i].map((value, j) => Math.abs(value - fine[key][i][j])),
+      ),
+    );
+  const maxT = maxError("temperature"),
+    maxX = maxError("degree");
+  const rows = reference[name].map(([minutes, kelvin, degree]) => {
+    const i = baseline.times.indexOf(minutes * 60);
+    assert.ok(i >= 0);
+    return [
+      kelvin === null ? null : baseline.temperature[i][0] + 273.15 - kelvin,
+      baseline.degree[i][0] - degree,
+    ];
+  });
+  const rmse = (values) =>
+    Math.sqrt(values.reduce((s, v) => s + v * v, 0) / values.length);
+  console.log(name, {
+    refinedMaxDeltaC: +maxT.toFixed(3),
+    refinedMaxDeltaX: +maxX.toFixed(3),
+    figureCenterRmseK: rows.every((r) => r[0] === null)
+      ? null
+      : rmse(rows.map((r) => r[0]).filter((v) => v !== null)).toFixed(2),
+    figureCenterRmseX: rmse(rows.map((r) => r[1])).toFixed(3),
+  });
+  assert.ok(maxT < 1.6 && maxX < 0.1);
+  for (let i = 1; i < baseline.times.length; i++) {
+    for (let j = 0; j < baseline.distances.length; j++) {
+      assert.ok(baseline.degree[i][j] >= baseline.degree[i - 1][j]);
+      assert.ok(baseline.degree[i][j] <= 1 && baseline.rate[i][j] >= 0);
+    }
+  }
+}
+
+const equilibrium = solve({
+  initial: 65,
+  stages: constant(65, 1800),
+  sampleSeconds: 30,
+});
+const t = equilibrium.temperature.at(-1);
+assert.ok(t.every((v) => Math.abs(v - 65) < 1e-8));
+const rate = 4.85e60 * Math.exp(-418500 / (8.314462618 * 338.15));
+assert.ok(
+  Math.abs(equilibrium.degree.at(-1).at(-1) + Math.expm1(-1800 * rate)) < 1e-10,
+);
+
+// Constant-property conduction in a homogeneous sphere.
+const sphere = solve({
+  width: 50,
+  length: 50,
+  yolk: 0.3,
+  initial: 20,
+  propertyScale: "celsius",
+  stages: constant(20.1, 600),
+  frames: false,
+  resolution: 24,
+  step: 1,
+});
+const diffusivity =
+  (0.5125 + 0.0013 * 20) / ((1043.3 - 0.0115 * 20 - 0.0041 * 20 ** 2) * 3800);
+const fourier = (diffusivity * 600) / 0.025 ** 2;
+let relativeTemperature = 0;
+for (let n = 1; n <= 20; n++)
+  relativeTemperature +=
+    2 * (-1) ** (n + 1) * Math.exp(-n * n * Math.PI ** 2 * fourier);
+const analyticalCenter = 20.1 - 0.1 * relativeTemperature;
+assert.ok(Math.abs(sphere.temperature.at(-1)[0] - analyticalCenter) < 0.0005);
+
+// At uniform temperature the volume means equal the analytic conversions.
+for (const [i, seconds] of equilibrium.times.entries()) {
+  for (const [phase, k] of [
+    2.72e50 * Math.exp(-344300 / (8.314462618 * 338.15)),
+    rate,
+  ].entries()) {
+    assert.ok(
+      Math.abs(equilibrium.phaseDegree[i][phase] + Math.expm1(-seconds * k)) <
+        1e-10,
+    );
+  }
+  assert.ok(
+    Math.abs(
+      equilibrium.whiteProteins[i][0] +
+        Math.expm1(-seconds * ovalbuminRate(65)),
+    ) < 1e-10,
+  );
+  assert.ok(
+    Math.abs(
+      equilibrium.whiteProteins[i][1] +
+        Math.expm1(-seconds * ovotransferrinRate(65)),
+    ) < 1e-10,
+  );
+  assert.ok(
+    Math.abs(
+      equilibrium.yolkHardening[i] +
+        Math.expm1(-seconds * yolkHardeningRate(65)),
+    ) < 1e-10,
+  );
+}
+
+// Ovotransferrin is strictly more heat-labile than ovalbumin across 0-100 °C.
+for (let T = 5; T <= 100; T += 5) {
+  assert.ok(ovotransferrinRate(T) > ovalbuminRate(T));
+  assert.ok(ovotransferrinRate(T) > ovotransferrinRate(T - 5));
+  assert.ok(ovalbuminRate(T) > ovalbuminRate(T - 5));
+  assert.ok(yolkHardeningRate(T) > yolkHardeningRate(T - 5));
+}
+
+// Boundedness, monotonicity, and physical ordering of texture kinetics.
+const textureChecks = {
+  hard: solve({ stages: constant(100, 720), sampleSeconds: 120 }),
+  soft: solve({ stages: constant(100, 360), sampleSeconds: 120 }),
+  sousVide: solve({ stages: constant(65, 3600), sampleSeconds: 300 }),
+  periodic: solve({ stages: periodic, sampleSeconds: 240 }),
+};
+for (const r of Object.values(textureChecks)) {
+  for (let i = 0; i < r.times.length; i++) {
+    const [yolkMean, whiteMean] = r.phaseDegree[i];
+    const [oval, ovt] = r.whiteProteins[i];
+    const hard = r.yolkHardening[i];
+    for (const v of [yolkMean, whiteMean, oval, ovt, hard]) {
+      assert.ok(v >= 0 && v <= 1);
+    }
+    assert.ok(ovt >= oval - 1e-12);
+    if (i > 0) {
+      assert.ok(oval >= r.whiteProteins[i - 1][0] - 1e-12);
+      assert.ok(ovt >= r.whiteProteins[i - 1][1] - 1e-12);
+      assert.ok(hard >= r.yolkHardening[i - 1] - 1e-12);
+    }
+  }
+}
+assert.ok(textureChecks.hard.whiteProteins.at(-1)[1] > 0.999);
+assert.ok(textureChecks.hard.whiteProteins.at(-1)[0] > 0.999);
+assert.ok(textureChecks.hard.yolkHardening.at(-1) > 0.99);
+assert.ok(textureChecks.sousVide.whiteProteins.at(-1)[1] > 0.99);
+assert.ok(textureChecks.sousVide.whiteProteins.at(-1)[0] < 0.05);
+assert.ok(textureChecks.sousVide.yolkHardening.at(-1) < 0.1);
+assert.ok(textureChecks.periodic.whiteProteins.at(-1)[1] > 0.99);
+assert.ok(textureChecks.periodic.whiteProteins.at(-1)[0] > 0.85);
+assert.ok(textureChecks.periodic.yolkHardening.at(-1) < 0.2);
+assert.ok(textureChecks.soft.degree.at(-1)[0] < 0.5);
+assert.ok(textureChecks.soft.whiteProteins.at(-1)[1] > 0.99);
+
+// Guard against unphysical temperatures that would yield negative density.
+assert.throws(() => solve({ stages: constant(250, 60) }));
+
+// Pasteurization (Salmonella Enteritidis, Abbasnezhad et al. 2016).
+assert.ok(Math.abs(salmonellaRate(60) * 10.2 - 1) < 1e-12);
+assert.equal(salmonellaRate(40), 0);
+assert.ok(textureChecks.periodic.pasteurization.at(-1)[0] >= 5);
+assert.ok(textureChecks.hard.pasteurization.at(-1)[0] >= 5);
+
+// Altitude boiling point and stage capping.
+assert.ok(Math.abs(boilingPoint(0) - 100) < 1e-9);
+assert.ok(Math.abs(boilingPoint(1609) - 94.55) < 0.2);
+const denver = solve({
+  stages: constant(100, 120),
+  altitude: 1609,
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(denver.bath.every((b) => b < 95));
+
+// Pot/batch dynamics & cold-bowl warming.
+const potOff = solve({
+  stages: constant(100, 360),
+  initial: 4,
+  frames: false,
+  sampleSeconds: 30,
+  pot: {
+    enabled: true,
+    eggs: 6,
+    waterLiters: 1.5,
+    panMaterial: "stainless",
+    panKg: 1.2,
+    heaterWatts: 0,
+    coldWaterLiters: 1.5,
+    refreshCold: false,
+  },
+});
+const potOn = solve({
+  stages: constant(100, 360),
+  initial: 4,
+  frames: false,
+  sampleSeconds: 30,
+  pot: {
+    enabled: true,
+    eggs: 6,
+    waterLiters: 1.5,
+    panMaterial: "stainless",
+    panKg: 1.2,
+    heaterWatts: 1500,
+    coldWaterLiters: 1.5,
+    refreshCold: false,
+  },
+});
+assert.ok(Math.min(...potOff.bath) < 92);
+assert.ok(potOn.bath.at(-1) > potOff.bath.at(-1) + 5);
+
+const potPeriodic = solve({
+  stages: periodic,
+  initial: 4,
+  frames: false,
+  sampleSeconds: 60,
+  pot: {
+    enabled: true,
+    eggs: 6,
+    waterLiters: 1.5,
+    panMaterial: "castIron",
+    panKg: 2.5,
+    heaterWatts: 1200,
+    coldWaterLiters: 1.5,
+    refreshCold: false,
+  },
+});
+assert.ok(Math.max(...potPeriodic.bath.filter((b) => b < 60)) > 40);
+
+// Sous vide immersion circulator recovery.
+const svBatch = solve({
+  stages: constant(65, 3600),
+  initial: 4,
+  frames: false,
+  sampleSeconds: 30,
+  pot: {
+    enabled: true,
+    eggs: 6,
+    waterLiters: 4,
+    panMaterial: "polycarbonate",
+    panKg: 0.8,
+    heaterWatts: 750,
+    coldWaterLiters: 1.5,
+    refreshCold: false,
+    circulated: true,
+  },
+});
+assert.ok(Math.min(...svBatch.bath) < 64.5);
+assert.ok(Math.abs(svBatch.bath.at(-1) - 65) < 0.05);
+
+// Air cooling vs ice bath carryover.
+const softAir = solve({
+  stages: [
+    { temperature: 100, seconds: 360, medium: "water" },
+    { temperature: 20, seconds: 300, medium: "air" },
+  ],
+  sampleSeconds: 60,
+});
+const softIce = solve({
+  stages: [
+    { temperature: 100, seconds: 360, medium: "water" },
+    { temperature: 0, seconds: 300, medium: "ice" },
+  ],
+  sampleSeconds: 60,
+});
+assert.ok(softAir.temperature.at(-1)[0] > softIce.temperature.at(-1)[0] + 25);
+assert.ok(softAir.yolkHardening.at(-1) > softIce.yolkHardening.at(-1) + 0.2);
+
+// Schedule optimizer returns valid stage definitions.
+const opt = optimizeSchedule({
+  targetYolk: "jammy",
+  targetAlbumen: "tender",
+  style: "periodic",
+  baseConfig: {
+    width: 50,
+    length: 70,
+    yolk: 15,
+    initial: 20,
+    propertyScale: "kelvin",
+  },
+});
+assert.ok(opt.stageDefs.length === 2 && opt.cycles >= 6);

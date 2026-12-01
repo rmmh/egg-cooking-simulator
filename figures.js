@@ -45,7 +45,9 @@ const timeTicks = {
 
 function solve(stages) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./solver.js", import.meta.url));
+    const worker = new Worker(new URL("./solver.ts", import.meta.url), {
+      type: "module",
+    });
     worker.onmessage = ({ data }) => {
       if (!data.result && !data.error) return;
       worker.terminate();

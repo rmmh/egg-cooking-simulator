@@ -16,7 +16,7 @@ For each phase, the heat balance is ρ cₚ ∂T/∂t = ∇·(k ∇T). Local coo
 
 Figure 1 alternates two minutes at 100 °C and two at 30 °C for eight cycles. It shows the imposed bath temperature, equatorial temperature profiles, local cooking degree and instantaneous cooking rate. Figure 2 compares 12 and 6 minutes at 100 °C and 60 minutes sous vide. The authors report finite-element output at 30-second intervals. Figure 2a and the Figure 1b drawing identify probes 0, 5, 10, 14, 16, 20 and 25 mm from the center. Figure 1d labels the third probe 15 mm.
 
-[Figure reference values](figure-reference.json) give approximate center-curve samples read from the published figures for visual comparison. Some values combine overlapping traces at the plot resolution. The paper's methods specify a 338.15 K sous-vide bath, while the temperature curves in Figure 2e level off near 333 K. A check independent of geometry is possible at the shell. For a 65 °C bath and 3600 s, Table 4 gives albumen X ≈ 0.326 using R = 8.31446 J/(mol K). Figure 2f shows roughly 0.39. The shell result depends only on the prescribed temperature and Eq. 3, so refining the spatial mesh cannot remove this difference.
+[Figure reference values](figure-reference.json) give approximate center-curve samples read from the published figures for visual comparison. Some values combine overlapping traces at the plot resolution. The paper's methods specify a 338.15 K sous-vide bath, while the temperature curves in Figure 2e level off near 333 K. A check independent of geometry is possible at the shell. For a 65 °C bath and 3600 s, Table 4 gives albumen X ≈ 0.326 using R = 8.31446 J/(mol K). Figure 2f shows roughly 0.39. The shell result depends only on the prescribed temperature and Eq. 3, so refining the spatial mesh cannot remove this difference. In Figure 1d, the y-axis is labeled `1/s`, while the plotted peak heights (~1.5) match conversions per minute (`1/min`); the figure reproduction page displays both scales.
 
 Figures 3–6 report experimental characterization, including spectroscopy and texture. Comparing these with cooking degree requires separate measurement data and a calibration for the observable being compared. [Paper and supplementary materials](https://pmc.ncbi.nlm.nih.gov/articles/PMC11802719/) · [Authors' data DOI](https://doi.org/10.6084/m9.figshare.26397538)
 
@@ -28,8 +28,22 @@ With 24 radial elements and a maximum step of 2 s, this convention gives 72.34 �
 
 The browser solver takes the unspecified oval contour to be an ellipsoid of revolution. It uses linear triangular elements on a quarter meridian aligned with the yolk boundary, axisymmetric volume weighting, lumped heat capacity and backward Euler time steps. Symmetry planes have zero normal heat flux. The two regions share temperature nodes at the interface. Gelation accumulates separately in each phase with the Arrhenius frequency evaluated at the midpoint temperature of each time step. A bath switch changes surface temperature immediately and preserves the accumulated cooking degree.
 
-## Gelation and overcooking
+## Gelation, texture prediction and overcooking
 
-The phase readouts average local cooking degree over yolk or albumen volume using the axisymmetric finite-element weights. Each phase uses its own kinetic constants. These values describe bulk gelation progress. Individual protein denaturation fractions would require separate rate laws.
+The phase readouts average local cooking degree over yolk or albumen volume using the axisymmetric finite-element weights. Each phase uses its own kinetic constants. These values describe bulk gelation progress.
+
+To predict texture beyond bulk cooking degree, the solver integrates three additional first-order Arrhenius processes over the mesh:
+
+- **Ovotransferrin denaturation** (albumen): $E_a = 320\text{ kJ/mol}$, anchored at $t_{1/2} = 300\text{ s}$ at $62.5^\circ\text{C}$ (apo-ovotransferrin thermal onset at 60–65 °C; Yamashita et al. 1998, Nakamura et al. 1979, Donovan & Ross 1975). Drives the soft, loose albumen gel in sous vide and onsen eggs.
+- **Ovalbumin denaturation** (albumen): two-point Arrhenius fit through $t_{1/2} = 320\text{ min}$ at $68.5^\circ\text{C}$ and $1.2\text{ min}$ at $80^\circ\text{C}$ ($E_a \approx 487\text{ kJ/mol}$, Weijers et al. 2003, Table 1, purified ovalbumin at pH 7). Note that aged shell-on egg white has higher pH (7.6–9.2), where S-ovalbumin shifts the true denaturation peak upward. Drives the firm, opaque albumen network.
+- **Yolk LDL/granule hardening** (yolk): $E_a = 380\text{ kJ/mol}$, anchored at $t_{1/2} = 180\text{ s}$ at $80^\circ\text{C}$ (Woodward & Cotterill 1987). Because the paper's bulk yolk cooking degree saturates near 1.0 for sous vide, periodic and hard-boiled eggs alike, this secondary high-temperature process separates creamy/jammy yolks (~65–72 °C) from firm, dry, crumbly hard-boiled yolks (>75–85 °C).
+
+Qualitative texture labels, nearest-benchmark matching (against `texture-references.json`), and empirical TPA hardness estimates (N) are anchored to Table 2 and Figure 4 of Di Lorenzo et al. (2025).
+
+## Food safety, pot dynamics and altitude
+
+- **Pasteurization**: *Salmonella* Enteritidis log₁₀-reduction is integrated at the yolk center (coldest point) and equatorial yolk surface using the Abbasnezhad et al. (2016) / FDA parameters ($D_{60} = 0.17\text{ min} = 10.2\text{ s}$, $z = 4.08^\circ\text{C}$, active above $50^\circ\text{C}$), compared against the 5-log (5D) regulatory target.
+- **Finite pot & batch dynamics (optional)**: When enabled, the solver replaces the ideal Dirichlet boundary with a convective Robin boundary ($k\,\partial T/\partial n = h(T_b - T_s)$) coupled to lumped hot-pot and cold-bowl energy balances ($C = m_w c_{p,w} + m_{\text{pan}} c_{p,\text{pan}}$) with burner power input, ambient heat loss, and $N_{\text{eggs}} \times \dot{Q}_{\text{egg}}$ extracted directly from the FEM surface flux.
+- **Altitude**: Local boiling point is computed from elevation via standard barometric pressure and Clausius–Clapeyron, capping boiling bath stages accordingly.
 
 The exposure readouts integrate minutes above the selected temperature at the center and equatorial yolk surface, linearly interpolating threshold crossings between saved frames. They include any cooling stages in the schedule. The threshold is user-selected. The relationship to dryness and green color is qualitative. Experiments measured time- and temperature-dependent yolk hardening, and identified ferrous sulfide as the cause of the green ring. [Yolk texture](https://doi.org/10.1111/j.1365-2621.1987.tb13973.x) · [Ferrous sulfide formation](https://doi.org/10.1042/bj0140114)

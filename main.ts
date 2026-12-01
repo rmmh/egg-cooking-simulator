@@ -1,30 +1,47 @@
+import { predictTexture } from "./texture";
+import type { SolveResult as Result, StageConfig as Stage } from "./solver";
+import {
+  DEFAULT_POT,
+  EGG_PRESETS,
+  PAN_MATERIALS,
+  VESSEL_PRESETS,
+  type CooldownMode,
+  type PanMaterial,
+  type PotSettings,
+  type RecipeState,
+  type StageDef,
+  type StageMedium,
+  type UnitSystem,
+  boilingPointC,
+  btuToW,
+  cooldownStage,
+  decodeRecipe,
+  encodeRecipe,
+  fmtForce,
+  fmtLength,
+  fmtTemp,
+  fromDisplayTemp,
+  ftToM,
+  inToMm,
+  kgToLb,
+  lToQt,
+  lbToKg,
+  mToFt,
+  mmToIn,
+  qtToL,
+  toDisplayTemp,
+  wToBtu,
+} from "./recipe";
+
 type Field = "temperature" | "degree";
 type History = Field | "rate";
-interface Stage {
-  temperature: number;
-  seconds: number;
-}
-interface Result {
-  width: number;
-  length: number;
-  yolk: number;
-  nr: number;
-  nz: number;
-  times: number[];
-  bath: number[];
-  distances: number[];
-  temperature: number[][];
-  degree: number[][];
-  rate: number[][];
-  phaseDegree: [number, number][];
-  frames: Record<Field, Float32Array>[];
-}
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
 const select = (id: string) => el<HTMLSelectElement>(id);
-const value = (id: string) => Number(input(id).value);
+const numVal = (id: string) => Number(input(id).value);
+
 const colors = [
   "#3d546c",
   "#715a86",
@@ -42,7 +59,7 @@ const palette = [
   [255, 170, 89],
   [255, 241, 172],
 ];
-const regimes = [
+const regimes: [number, number][][] = [
   [
     [100, 2],
     [30, 2],
@@ -56,11 +73,16 @@ const regimes = [
     [60, 10],
   ],
 ];
+
+let units: UnitSystem = "metric";
 let exposure: number[][] = [];
 let result: Result,
+  pinned: Result | null = null,
   worker: Worker,
+  optWorker: Worker | null = null,
   timer: number,
   frame = 0;
+
 function numberBox(
   name: string,
   id: string,
@@ -68,9 +90,12 @@ function numberBox(
   min: number,
   max: number,
   step = "any",
+  cls = "",
 ) {
   return (
-    "<label>" +
+    '<label class="' +
+    cls +
+    '">' +
     name +
     '<input required type="number" id="' +
     id +
@@ -85,35 +110,278 @@ function numberBox(
     '"></label>'
   );
 }
-el("geometry").innerHTML =
-  numberBox("Width (mm)", "width", 50, 25, 90) +
-  numberBox("Length (mm)", "length", 70, 30, 110) +
-  numberBox("Yolk radius (mm)", "yolk", 15, 3, 40) +
-  numberBox("Initial temp. (°C)", "initial", 20, 0, 100);
-function stageEditor(t: number, m: number) {
+
+const roundDisplay = (v: number, digits = 2) =>
+  Number(v.toFixed(digits));
+
+function renderGeometryFields(
+  widthMm: number,
+  lengthMm: number,
+  yolkMm: number,
+  initialC: number,
+) {
+  const imp = units === "imperial";
+  const lenUnit = imp ? "in" : "mm";
+  const tempUnit = imp ? "°F" : "°C";
+  el("geometry").innerHTML =
+    numberBox(
+      `Width (${lenUnit})`,
+      "width",
+      roundDisplay(imp ? mmToIn(widthMm) : widthMm, imp ? 2 : 1),
+      imp ? 1 : 25,
+      imp ? 3.6 : 90,
+    ) +
+    numberBox(
+      `Length (${lenUnit})`,
+      "length",
+      roundDisplay(imp ? mmToIn(lengthMm) : lengthMm, imp ? 2 : 1),
+      imp ? 1.2 : 30,
+      imp ? 4.4 : 110,
+    ) +
+    numberBox(
+      `Yolk radius (${lenUnit})`,
+      "yolk",
+      roundDisplay(imp ? mmToIn(yolkMm) : yolkMm, imp ? 2 : 1),
+      imp ? 0.12 : 3,
+      imp ? 1.6 : 40,
+    ) +
+    numberBox(
+      `Initial temp. (${tempUnit})`,
+      "initial",
+      roundDisplay(toDisplayTemp(initialC, units), 1),
+      imp ? 32 : 0,
+      imp ? 212 : 100,
+    );
+  el("temp-fridge").textContent = imp ? "Fridge (39 °F)" : "Fridge (4 °C)";
+  el("temp-room").textContent = imp ? "Room (68 °F)" : "Room (20 °C)";
+}
+
+function renderPotFields(pot: PotSettings, altitudeM: number) {
+  const imp = units === "imperial";
+  const volUnit = imp ? "qt" : "L";
+  const massUnit = imp ? "lb" : "kg";
+  const powerUnit = imp ? "BTU/h" : "W";
+  const altUnit = imp ? "ft" : "m";
+  const panOptions = PAN_MATERIALS.map(
+    (m) =>
+      `<option value="${m.id}"${m.id === pot.panMaterial ? " selected" : ""}>${m.label}</option>`,
+  ).join("");
+  el("pot-fields").innerHTML =
+    numberBox("Eggs in batch", "pot-eggs", pot.eggs, 1, 36, "1") +
+    numberBox(
+      `Hot water (${volUnit})`,
+      "pot-water",
+      roundDisplay(imp ? lToQt(pot.waterLiters) : pot.waterLiters, 2),
+      0.2,
+      20,
+    ) +
+    `<label class="span-2">Pan material<select id="pot-material">${panOptions}</select></label>` +
+    numberBox(
+      `Pan weight (${massUnit})`,
+      "pot-pan-mass",
+      roundDisplay(imp ? kgToLb(pot.panKg) : pot.panKg, 2),
+      0,
+      15,
+    ) +
+    numberBox(
+      `Heater (${powerUnit})`,
+      "pot-heater",
+      Math.round(imp ? wToBtu(pot.heaterWatts) : pot.heaterWatts),
+      0,
+      imp ? 20000 : 6000,
+      "1",
+    ) +
+    numberBox(
+      `Cold bowl (${volUnit})`,
+      "pot-cold-water",
+      roundDisplay(imp ? lToQt(pot.coldWaterLiters) : pot.coldWaterLiters, 2),
+      0.2,
+      20,
+      "any",
+      "span-2",
+    );
+  el("altitude-field").innerHTML = numberBox(
+    `Elevation (${altUnit})`,
+    "altitude",
+    Math.round(imp ? mToFt(altitudeM) : altitudeM),
+    imp ? -1500 : -500,
+    imp ? 18000 : 5500,
+    "1",
+  );
+  input("pot-enabled").checked = pot.enabled;
+  input("pot-circulated").checked = pot.circulated;
+  input("pot-refresh-cold").checked = pot.refreshCold;
+  updatePotEnabledUI();
+  input("altitude").oninput = updateBoilReadout;
+  updateBoilReadout();
+}
+
+function updatePotEnabledUI() {
+  const on = input("pot-enabled").checked;
+  el("pot-fields").classList.toggle("disabled-fields", !on);
+  el("vessel-preset-row").classList.toggle("disabled-fields", !on);
+  el("circulated-row").classList.toggle("disabled-fields", !on);
+  el("refresh-cold-row").classList.toggle("disabled-fields", !on);
+}
+
+function readAltitudeMeters(): number {
+  const raw = numVal("altitude") || 0;
+  return units === "imperial" ? ftToM(raw) : raw;
+}
+
+function updateBoilReadout() {
+  const boilC = boilingPointC(readAltitudeMeters());
+  el("boil-readout").textContent =
+    "Local boiling point: " + fmtTemp(boilC, units, 1);
+}
+
+function updateExposureLabels() {
+  const sel = select("exposure-limit");
+  for (const opt of sel.options) {
+    const c = Number(opt.value);
+    opt.textContent =
+      units === "imperial" ? Math.round(toDisplayTemp(c, units)) + " °F" : c + " °C";
+  }
+  const label = sel.parentElement;
+  if (label && label.firstChild) {
+    label.firstChild.textContent =
+      units === "imperial"
+        ? "Reference temperature (°F)"
+        : "Reference temperature (°C)";
+  }
+}
+
+function stageEditor(
+  tempC: number,
+  minutes: number,
+  medium: StageMedium = "water",
+) {
+  const imp = units === "imperial";
   const group = document.createElement("fieldset");
   const idx = el("stages").childElementCount;
+  const showMedium = select("regime").selectedIndex === 5 || medium !== "water";
+  const mediumSelect = showMedium
+    ? `<label class="span-2">Medium<select id="med${idx}">` +
+      `<option value="water"${medium === "water" ? " selected" : ""}>Water bath</option>` +
+      `<option value="air"${medium === "air" ? " selected" : ""}>Air cool (carryover)</option>` +
+      `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
+      `</select></label>`
+    : "";
   group.innerHTML =
     "<legend>Stage " +
     (idx + 1) +
     "</legend>" +
-    numberBox("Bath (°C)", "t" + idx, t, 0, 100) +
-    numberBox("Time (min)", "m" + idx, m, 0.05, 180);
+    numberBox(
+      `Bath (${imp ? "°F" : "°C"})`,
+      "t" + idx,
+      roundDisplay(toDisplayTemp(tempC, units), 1),
+      imp ? 32 : 0,
+      imp ? 212 : 100,
+    ) +
+    numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
+    mediumSelect;
   el("stages").append(group);
+  if (showMedium) {
+    const medEl = select("med" + idx);
+    medEl.onchange = () => {
+      if (medEl.value === "ice") {
+        input("t" + idx).value = String(
+          roundDisplay(toDisplayTemp(0, units), 1),
+        );
+      } else if (medEl.value === "air") {
+        input("t" + idx).value = String(
+          roundDisplay(toDisplayTemp(20, units), 1),
+        );
+      }
+    };
+  }
   if (select("regime").selectedIndex === 5 && idx > 0) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove stage";
     remove.onclick = () => {
-      const rest = [...el("stages").children]
-        .filter((row) => row !== group)
-        .map((row) => [...row.querySelectorAll("input")].map((n) => +n.value));
+      const rest = readStagesC().filter((_, i) => i !== idx);
       el("stages").replaceChildren();
-      rest.forEach(([t, m]) => stageEditor(t, m));
+      rest.forEach((s) => stageEditor(s.temperature, s.minutes, s.medium));
     };
     group.append(remove);
   }
 }
+
+function readStagesC(): StageDef[] {
+  const list: StageDef[] = [];
+  for (let i = 0; i < el("stages").childElementCount; i++) {
+    const medEl = document.getElementById("med" + i) as HTMLSelectElement | null;
+    list.push({
+      temperature: fromDisplayTemp(numVal("t" + i), units),
+      minutes: numVal("m" + i),
+      medium: (medEl?.value as StageMedium) || "water",
+    });
+  }
+  return list;
+}
+
+function readState(): RecipeState {
+  const imp = units === "imperial";
+  return {
+    regime: select("regime").selectedIndex,
+    stages: readStagesC(),
+    cycles: numVal("cycles"),
+    cooldown: (select("cooldown").value as CooldownMode) || "none",
+    width: imp ? inToMm(numVal("width")) : numVal("width"),
+    length: imp ? inToMm(numVal("length")) : numVal("length"),
+    yolk: imp ? inToMm(numVal("yolk")) : numVal("yolk"),
+    initial: fromDisplayTemp(numVal("initial"), units),
+    scale: select("scale").value === "celsius" ? "celsius" : "kelvin",
+    altitude: readAltitudeMeters(),
+    units,
+    pot: {
+      enabled: input("pot-enabled").checked,
+      eggs: numVal("pot-eggs"),
+      waterLiters: imp ? qtToL(numVal("pot-water")) : numVal("pot-water"),
+      panMaterial: select("pot-material").value as PanMaterial,
+      panKg: imp ? lbToKg(numVal("pot-pan-mass")) : numVal("pot-pan-mass"),
+      heaterWatts: imp ? btuToW(numVal("pot-heater")) : numVal("pot-heater"),
+      coldWaterLiters: imp
+        ? qtToL(numVal("pot-cold-water"))
+        : numVal("pot-cold-water"),
+      refreshCold: input("pot-refresh-cold").checked,
+      circulated: input("pot-circulated").checked,
+    },
+  };
+}
+
+function applyState(s: RecipeState) {
+  units = s.units;
+  syncUnitButtons();
+  select("regime").selectedIndex = s.regime;
+  el("stages").replaceChildren();
+  s.stages.forEach((st) => stageEditor(st.temperature, st.minutes, st.medium));
+  input("cycles").value = String(s.cycles);
+  select("cooldown").value = s.cooldown;
+  select("scale").value = s.scale;
+  el("add").hidden = s.regime !== 5;
+  renderGeometryFields(s.width, s.length, s.yolk, s.initial);
+  renderPotFields(s.pot, s.altitude);
+  updateExposureLabels();
+}
+
+function syncUnitButtons() {
+  el("unit-metric").classList.toggle("active-unit", units === "metric");
+  el("unit-imperial").classList.toggle("active-unit", units === "imperial");
+}
+
+function switchUnits(next: UnitSystem) {
+  if (next === units) return;
+  const current = readState();
+  current.units = next;
+  applyState(current);
+  if (result) {
+    updateLegend();
+    draw();
+  }
+}
+
 function loadPreset() {
   const k = select("regime").selectedIndex;
   el("stages").replaceChildren();
@@ -122,32 +390,170 @@ function loadPreset() {
   select("scale").value = k >= 4 ? "celsius" : "kelvin";
   el("add").hidden = k !== 5;
 }
+
+el("unit-metric").onclick = () => switchUnits("metric");
+el("unit-imperial").onclick = () => switchUnits("imperial");
+input("pot-enabled").onchange = updatePotEnabledUI;
+
+select("vessel-preset").onchange = () => {
+  const preset = VESSEL_PRESETS.find(
+    (p) => p.id === select("vessel-preset").value,
+  );
+  if (!preset) return;
+  const s = readState();
+  const nextPot: PotSettings = { ...s.pot, ...preset.patch, enabled: true };
+  renderPotFields(nextPot, s.altitude);
+  el("status").textContent = "Run to apply vessel & heater settings.";
+};
+
+select("egg-preset").onchange = () => {
+  const preset = EGG_PRESETS.find((p) => p.id === select("egg-preset").value);
+  if (!preset) return;
+  const initialC = fromDisplayTemp(numVal("initial"), units);
+  renderGeometryFields(preset.width, preset.length, preset.yolk, initialC);
+  el("status").textContent = "Run to apply egg dimensions.";
+};
+
+el("temp-fridge").onclick = () => {
+  input("initial").value = String(roundDisplay(toDisplayTemp(4, units), 1));
+};
+el("temp-room").onclick = () => {
+  input("initial").value = String(roundDisplay(toDisplayTemp(20, units), 1));
+};
+
 select("regime").onchange = () => {
   loadPreset();
   el("status").textContent = "Run to apply this schedule.";
 };
 el("add").onclick = () => stageEditor(65, 5);
+
+el("share-btn").onclick = async () => {
+  const hash = encodeRecipe(readState());
+  history.replaceState(null, "", hash);
+  const url = location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    el("share-btn").textContent = "Copied!";
+  } catch {
+    el("share-btn").textContent = "URL updated";
+  }
+  setTimeout(() => {
+    el("share-btn").textContent = "Share link";
+  }, 1800);
+};
+
+el("pin-btn").onclick = () => {
+  if (!result) return;
+  if (pinned) {
+    pinned = null;
+    el("pin-btn").textContent = "Pin baseline";
+    el("pin-btn").classList.remove("pinned");
+  } else {
+    pinned = result;
+    el("pin-btn").textContent = "Clear pin";
+    el("pin-btn").classList.add("pinned");
+  }
+  draw();
+};
+
+el("opt-run").onclick = () => {
+  const s = readState();
+  optWorker?.terminate();
+  optWorker = new Worker(new URL("./solver.ts", import.meta.url), {
+    type: "module",
+  });
+  el("status").textContent = "Searching for optimal schedule…";
+  optWorker.onmessage = ({ data }) => {
+    optWorker?.terminate();
+    optWorker = null;
+    if (data.error || !data.optimized) {
+      el("status").textContent = data.error || "Optimization failed.";
+      return;
+    }
+    const { stageDefs, cycles } = data.optimized as {
+      stageDefs: StageDef[];
+      cycles: number;
+    };
+    select("regime").selectedIndex = 5;
+    el("add").hidden = false;
+    el("stages").replaceChildren();
+    stageDefs.forEach((st) => stageEditor(st.temperature, st.minutes));
+    input("cycles").value = String(cycles);
+    run();
+  };
+  optWorker.postMessage({
+    optimize: {
+      targetYolk: select("opt-yolk").value,
+      targetAlbumen: select("opt-albumen").value,
+      style: select("opt-style").value,
+      baseConfig: {
+        width: s.width,
+        length: s.length,
+        yolk: s.yolk,
+        initial: s.initial,
+        propertyScale: s.scale,
+        altitude: s.altitude,
+        pot: s.pot,
+      },
+    },
+  });
+};
+
 function stop() {
   clearInterval(timer);
   timer = 0;
   el("play").textContent = "▶";
   el("play").setAttribute("aria-label", "Play simulation");
 }
+
+function updateLegend() {
+  if (!result) return;
+  const items = result.distances.map(
+    (d, i) =>
+      '<span><i style="background:' +
+      colors[i % colors.length] +
+      '"></i>' +
+      fmtLength(d, units) +
+      "</span>",
+  );
+  if (input("pot-enabled").checked) {
+    items.push(
+      '<span><i style="background:#26332c;border-top:1px dashed #26332c"></i>Bath</span>',
+    );
+  }
+  if (pinned) {
+    items.push(
+      '<span><i style="background:#8a928a"></i>Pinned baseline (dashed)</span>',
+    );
+  }
+  el("legend").innerHTML = items.join("");
+}
+
 function run() {
+  const s = readState();
   const stages: Stage[] = [];
-  for (let n = 0; n < value("cycles"); n++)
-    for (let i = 0; i < el("stages").childElementCount; i++)
+  for (let n = 0; n < s.cycles; n++)
+    for (const st of s.stages)
       stages.push({
-        temperature: value("t" + i),
-        seconds: value("m" + i) * 60,
+        temperature: st.temperature,
+        seconds: st.minutes * 60,
+        medium: st.medium,
       });
-  if (2 * value("yolk") >= Math.min(value("width"), value("length"))) {
+  const cd = cooldownStage(s.cooldown);
+  if (cd) {
+    stages.push({
+      temperature: cd.temperature,
+      seconds: cd.minutes * 60,
+      medium: cd.medium,
+    });
+  }
+  if (2 * s.yolk >= Math.min(s.width, s.length)) {
     el("status").textContent =
       "The yolk diameter must fit inside both egg dimensions.";
     return;
   }
   if (
-    stages.reduce((s, v) => s + v.seconds, 0) > 14400 ||
+    stages.reduce((acc, v) => acc + v.seconds, 0) > 14400 ||
     stages.length > 200
   ) {
     el("status").textContent =
@@ -156,7 +562,9 @@ function run() {
   }
   stop();
   worker?.terminate();
-  worker = new Worker(new URL("./solver.js", import.meta.url));
+  worker = new Worker(new URL("./solver.ts", import.meta.url), {
+    type: "module",
+  });
   el("status").textContent = "Solving heat transfer and gelation…";
   worker.onmessage = ({ data }) => {
     if (data.error) {
@@ -168,16 +576,7 @@ function run() {
     frame = result.times.length - 1;
     input("time").max = String(frame);
     el("status").textContent = "Simulation complete";
-    el("legend").innerHTML = result.distances
-      .map(
-        (d, i) =>
-          '<span><i style="background:' +
-          colors[i % colors.length] +
-          '"></i>' +
-          Number(d.toFixed(1)) +
-          " mm</span>",
-      )
-      .join("");
+    updateLegend();
     draw();
   };
   worker.onerror = () => {
@@ -186,13 +585,16 @@ function run() {
   };
   worker.postMessage({
     stages,
-    width: value("width"),
-    length: value("length"),
-    yolk: value("yolk"),
-    initial: value("initial"),
-    propertyScale: select("scale").value,
+    width: s.width,
+    length: s.length,
+    yolk: s.yolk,
+    initial: s.initial,
+    propertyScale: s.scale,
+    altitude: s.altitude,
+    pot: s.pot,
   });
 }
+
 function context(id: string) {
   const cv = el<HTMLCanvasElement>(id),
     w = cv.clientWidth,
@@ -204,6 +606,7 @@ function context(id: string) {
   ctx.scale(dpr, dpr);
   return { ctx, w, h };
 }
+
 function slice() {
   const { ctx, w, h } = context("egg"),
     q = select("field").value as Field;
@@ -211,8 +614,14 @@ function slice() {
     a = r.frames[frame][q],
     low = q === "degree" ? 0 : Math.min(...r.bath, r.temperature[0][0]),
     high = q === "degree" ? 1 : Math.max(...r.bath, r.temperature[0][0]);
-  el("minimum").textContent = low + (q === "degree" ? "" : "°");
-  el("maximum").textContent = high + (q === "degree" ? "" : "°");
+  el("minimum").textContent =
+    q === "degree"
+      ? "0"
+      : Math.round(toDisplayTemp(low, units)) + (units === "imperial" ? "°F" : "°C");
+  el("maximum").textContent =
+    q === "degree"
+      ? "1"
+      : Math.round(toDisplayTemp(high, units)) + (units === "imperial" ? "°F" : "°C");
   const scale = Math.min((h - 44) / r.length, (w - 90) / r.width),
     rx = (r.width * scale) / 2,
     rz = (r.length * scale) / 2;
@@ -234,17 +643,35 @@ function slice() {
         iy = Math.floor(gy),
         dx = gx - ix,
         dy = gy - iy;
+      const pixelInYolk =
+        q === "degree" &&
+        Math.hypot((u * r.width) / 2, (v * r.length) / 2) <= r.yolk;
       let sum = 0,
         weight = 0;
       for (let j = 0; j <= 1; j++)
         for (let i = 0; i <= 1; i++) {
           const n = a[(iy + j) * r.nr + ix + i],
             m = (i ? dx : 1 - dx) * (j ? dy : 1 - dy);
+          if (q === "degree") {
+            const nodeInYolk =
+              Math.hypot(
+                ((r.width / 2) * (ix + i)) / (r.nr - 1),
+                ((r.length / 2) * (iy + j)) / (r.nz - 1),
+              ) <= r.yolk;
+            if (nodeInYolk !== pixelInYolk) continue;
+          }
           if (Number.isFinite(n)) {
             sum += m * n;
             weight += m;
           }
         }
+      if (!weight && q === "degree") {
+        const nearestNode = a[Math.round(gy) * r.nr + Math.round(gx)];
+        if (Number.isFinite(nearestNode)) {
+          sum = nearestNode;
+          weight = 1;
+        }
+      }
       const p = Math.max(
           0,
           Math.min(
@@ -292,31 +719,42 @@ function slice() {
     label(cx + rx * 0.5, cy - rz * 0.55, 1, "Albumen");
   }
 }
+
 function chart() {
   const { ctx, w, h } = context("plot"),
     key = select("quantity").value as History,
     rows = result[key],
     times = result.times;
-  const max =
-      key === "degree"
-        ? 1
-        : Math.max(0.00001, ...rows.map((row) => Math.max(...row))),
-    end = times.at(-1)!;
+  const convertY = (v: number) =>
+    key === "temperature" ? toDisplayTemp(v, units) : v;
+  const rawMax =
+    key === "degree"
+      ? 1
+      : Math.max(
+          0.00001,
+          ...rows.map((row) => Math.max(...row.map(convertY))),
+          ...(key === "temperature" ? result.bath.map(convertY) : []),
+        );
+  const rawMin = key === "temperature" && units === "imperial" ? 32 : 0;
+  const end = Math.max(times.at(-1)!, pinned ? pinned.times.at(-1)! : 0);
   const x = (t: number) => 47 + (t / end) * (w - 65),
-    y = (n: number) => h - 34 - (n / max) * (h - 50);
+    y = (n: number) => h - 34 - ((n - rawMin) / (rawMax - rawMin || 1)) * (h - 50);
   ctx.font = "10px monospace";
   ctx.fillStyle = "#606c62";
   for (let i = 0; i <= 4; i++) {
+    const val = rawMin + ((rawMax - rawMin) * i) / 4;
     ctx.strokeStyle = "#e3e5da";
     ctx.beginPath();
-    ctx.moveTo(47, y((max * i) / 4));
-    ctx.lineTo(w - 18, y((max * i) / 4));
+    ctx.moveTo(47, y(val));
+    ctx.lineTo(w - 18, y(val));
     ctx.stroke();
     ctx.textAlign = "right";
     ctx.fillText(
-      Number(((max * i) / 4).toPrecision(2)).toString(),
+      key === "temperature"
+        ? Math.round(val).toString()
+        : Number(val.toPrecision(2)).toString(),
       41,
-      y((max * i) / 4) + 3,
+      y(val) + 3,
     );
     ctx.textAlign = "center";
     ctx.fillText(
@@ -326,16 +764,46 @@ function chart() {
     );
   }
   ctx.fillText("Time (min)", w / 2, h - 4);
+  if (pinned) {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.4;
+    for (const j of [0, pinned.distances.length - 2]) {
+      ctx.strokeStyle = colors[j % colors.length] + "88";
+      ctx.beginPath();
+      pinned[key].forEach((row, i) => {
+        const px = x(pinned!.times[i]),
+          py = y(convertY(row[j]));
+        if (i) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   result.distances.forEach((_, j) => {
     ctx.strokeStyle = colors[j % colors.length];
     ctx.lineWidth = 1.9;
     ctx.beginPath();
     rows.forEach((row, i) => {
-      if (i) ctx.lineTo(x(times[i]), y(row[j]));
-      else ctx.moveTo(x(times[i]), y(row[j]));
+      if (i) ctx.lineTo(x(times[i]), y(convertY(row[j])));
+      else ctx.moveTo(x(times[i]), y(convertY(row[j])));
     });
     ctx.stroke();
   });
+  if (key === "temperature" && input("pot-enabled").checked) {
+    ctx.save();
+    ctx.strokeStyle = "#26332c";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    result.bath.forEach((b, i) => {
+      if (i) ctx.lineTo(x(times[i]), y(convertY(b)));
+      else ctx.moveTo(x(times[i]), y(convertY(b)));
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.strokeStyle = "#273b39";
   ctx.setLineDash([2, 3]);
   ctx.beginPath();
@@ -343,7 +811,7 @@ function chart() {
   ctx.lineTo(x(times[frame]), h - 34);
   ctx.stroke();
 }
-// Interpolate the threshold crossing within each pair of saved samples.
+
 function updateExposure() {
   if (!result) return;
   const threshold = Number(select("exposure-limit").value);
@@ -365,20 +833,25 @@ function updateExposure() {
     );
   }
 }
+
 select("exposure-limit").onchange = () => {
   updateExposure();
   draw();
 };
+
+function fmtLog(v: number): string {
+  return v >= 15 ? "> 15 log" : v.toFixed(1) + " log";
+}
+
 function draw() {
   if (!result) return;
-  const t = Math.round(result.times[frame]),
-    fmt = (v: number) => v.toFixed(1) + " °C";
+  const t = Math.round(result.times[frame]);
   input("time").value = String(frame);
   el("clock").textContent =
     Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
-  el("center").textContent = fmt(result.temperature[frame][0]);
-  el("white").textContent = fmt(result.temperature[frame].at(-2)!);
-  el("bath").textContent = fmt(result.bath[frame]);
+  el("center").textContent = fmtTemp(result.temperature[frame][0], units);
+  el("white").textContent = fmtTemp(result.temperature[frame].at(-2)!, units);
+  el("bath").textContent = fmtTemp(result.bath[frame], units);
   el("core-exposure").textContent =
     (exposure[frame][0] / 60).toFixed(1) + " min";
   el("interface-exposure").textContent =
@@ -391,16 +864,99 @@ function draw() {
     el<HTMLProgressElement>(id + "-bar").value = mean;
     el(id + "-mean").textContent = (100 * mean).toFixed(1) + "%";
   }
+  const [ovalbumin, ovotransferrin] = result.whiteProteins[frame];
+  const yolkHardening = result.yolkHardening[frame];
+  for (const [id, mean] of [
+    ["ovt", ovotransferrin],
+    ["oval", ovalbumin],
+    ["yolk-hard", yolkHardening],
+  ] as const) {
+    el<HTMLProgressElement>(id + "-bar").value = mean;
+    el(id + "-mean").textContent = (100 * mean).toFixed(1) + "%";
+  }
+  const texture = predictTexture({
+    yolkCenter: result.degree[frame][0],
+    yolkMean: yolk,
+    yolkHardening,
+    albumenMean: albumen,
+    ovalbumin,
+    ovotransferrin,
+    propertyScale: result.propertyScale,
+  });
+  for (const [phase, data] of [
+    ["yolk", texture.yolk],
+    ["albumen", texture.albumen],
+  ] as const) {
+    el(phase + "-texture").textContent = data.state;
+    el(phase + "-closest").textContent = "Closest to " + data.closest;
+    el(phase + "-hardness").textContent =
+      "Est. TPA " + fmtForce(data.hardnessN, units);
+    el(phase + "-detail").textContent = data.detail;
+  }
+  const [centerLog, surfLog] = result.pasteurization[frame];
+  el("salm-center").textContent = fmtLog(centerLog);
+  el("salm-surface").textContent = fmtLog(surfLog);
+  const safetyEl = el("safety-status");
+  if (centerLog >= 5) {
+    safetyEl.textContent = "Pasteurized (≥ 5-log)";
+    safetyEl.className = "safe";
+  } else {
+    safetyEl.textContent = "Below 5-log target";
+    safetyEl.className = "caution";
+  }
+  const pinDelta = el("pin-delta");
+  if (pinned) {
+    const dtCenter =
+      result.temperature.at(-1)![0] - pinned.temperature.at(-1)![0];
+    const dHard =
+      (result.yolkHardening.at(-1)! - pinned.yolkHardening.at(-1)!) * 100;
+    const dOval =
+      (result.whiteProteins.at(-1)![0] - pinned.whiteProteins.at(-1)![0]) * 100;
+    const dTempDisp = units === "imperial" ? (dtCenter * 9) / 5 : dtCenter;
+    const sign = (v: number) => (v >= 0 ? "+" : "");
+    pinDelta.hidden = false;
+    pinDelta.textContent = `vs. pinned final: center ${sign(dTempDisp)}${dTempDisp.toFixed(1)} ${units === "imperial" ? "°F" : "°C"} · yolk hardening ${sign(dHard)}${dHard.toFixed(0)}% · ovalbumin ${sign(dOval)}${dOval.toFixed(0)}%`;
+  } else {
+    pinDelta.hidden = true;
+  }
+  const scaleNote = el("texture-scale-note");
+  scaleNote.hidden = !texture.scaleNote;
+  scaleNote.textContent = texture.scaleNote ?? "";
+  const recEl = el("recovery-readout");
+  if (input("pot-enabled").checked) {
+    const startTemp = result.bath[1] ?? result.bath[0];
+    let minBath = startTemp;
+    let dipped = false;
+    let recoveredAt: number | null = null;
+    for (let i = 2; i < result.times.length; i++) {
+      const b = result.bath[i];
+      if (b < minBath) minBath = b;
+      if (b < startTemp - 0.25) dipped = true;
+      if (dipped && b >= startTemp - 0.15 && recoveredAt === null) {
+        recoveredAt = result.times[i];
+      }
+      // Stop tracking first-stage recovery if a stage switch drops bath >10 °C.
+      if (Math.abs(b - result.bath[i - 1]) > 10) break;
+    }
+    recEl.hidden = false;
+    recEl.textContent = dipped
+      ? `First-stage dip: ${fmtTemp(minBath, units, 1)} · Recovery: ${recoveredAt !== null ? (recoveredAt / 60).toFixed(1) + " min" : "did not reach setpoint"}`
+      : `Bath held within 0.25 °C of ${fmtTemp(startTemp, units, 1)}`;
+  } else {
+    recEl.hidden = true;
+  }
+  updateLegend();
   slice();
   chart();
 }
+
 el("settings").onsubmit = (e) => {
   e.preventDefault();
   run();
 };
 input("time").oninput = () => {
   stop();
-  frame = value("time");
+  frame = numVal("time");
   draw();
 };
 el("play").onclick = () => {
@@ -421,5 +977,15 @@ el("play").onclick = () => {
 select("field").onchange = draw;
 select("quantity").onchange = draw;
 window.addEventListener("resize", draw);
-loadPreset();
+
+// Initialize from URL hash if present, otherwise default paper Periodic preset.
+const fromHash = decodeRecipe(location.hash);
+if (fromHash) {
+  applyState(fromHash);
+} else {
+  renderGeometryFields(50, 70, 15, 20);
+  renderPotFields({ ...DEFAULT_POT }, 0);
+  loadPreset();
+  updateExposureLabels();
+}
 run();
