@@ -166,6 +166,29 @@ export function boilingPoint(altitudeMeters = 0): number {
   return 1 / invT - 273.15;
 }
 
+// Natural convection (Churchill-Chu for a sphere in still air, k_air ≈ 0.026-0.030 W/(m K))
+// plus thermal radiation (eggshell emissivity ≈ 0.90). Returns h in W/(m^2 K).
+export function airHeatTransferCoeff(
+  shellC: number,
+  airC: number,
+  diameterM: number,
+): number {
+  const tfK = (shellC + airC) / 2 + 273.15;
+  const kAir = 0.0241 + 7.5e-5 * ((shellC + airC) / 2); // W/(m K)
+  const nu = 1.33e-5 + 9.5e-8 * ((shellC + airC) / 2); // m^2/s
+  const pr = 0.71;
+  const alpha = nu / pr;
+  const dT = Math.abs(shellC - airC);
+  const ra = (9.81 * (dT / tfK) * diameterM ** 3) / (nu * alpha);
+  const nuSphere =
+    2 + (0.589 * Math.pow(ra, 0.25)) / Math.pow(1 + Math.pow(0.469 / pr, 9 / 16), 4 / 9);
+  const hConv = (nuSphere * kAir) / diameterM;
+  const tsK = shellC + 273.15;
+  const taK = airC + 273.15;
+  const hRad = 0.9 * 5.670374419e-8 * (tsK * tsK + taK * taK) * (tsK + taK);
+  return hConv + hRad;
+}
+
 const PAN_CP: Record<PanMaterial, number> = {
   stainless: 500,
   castIron: 460,
@@ -641,8 +664,13 @@ export function solve(config: SolveConfig): SolveResult {
       previous.set(T);
       let h = 0;
       if (useRobin) {
-        if (isAir) h = 15;
-        else if (isIce) h = 800;
+        if (isAir) {
+          let shellAvg = 0;
+          const bLen = mesh.boundaryWeights.length;
+          for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
+          shellAvg /= bLen;
+          h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
+        } else if (isIce) h = 800;
         else if (!potEnabled) h = 50000;
         else if (isColdVessel) h = 400;
         else if (circulated) h = 1400;

@@ -3,71 +3,102 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#fbf8f3" />
+    <meta name="theme-color" content="#faf6ee" />
     <title>Paper figures · Ovum Lab</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./figures.css" />
+    <style>
+      html,
+      body {
+        background: #faf6ee;
+        margin: 0;
+      }
+      m3e-theme:not(:defined) {
+        opacity: 0;
+      }
+      m3e-theme:defined {
+        opacity: 1;
+        transition: opacity 150ms ease-out;
+      }
+    </style>
   </head>
   <body>
-    <header class="top-bar">
-      <div class="header-inner">
-        <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
-        <nav aria-label="Primary">
-          <a href="./">Simulator</a>
-          <a class="active" href="./figures.html">Paper figures</a>
-        </nav>
-        <a
-          id="paper"
-          class="source"
-          href="https://www.nature.com/articles/s44172-024-00334-w"
-          target="_blank"
-          rel="noopener"
-          >Paper ↗</a
-        >
+    <m3e-theme
+      color="#3B6947"
+      scheme="light"
+      variant="tonal-spot"
+      motion="expressive"
+    >
+      <div class="egg-palette">
+        <header class="top-bar">
+          <div class="header-inner">
+            <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
+            <nav aria-label="Primary">
+              <m3e-button variant="text" size="small" href="./"
+                >Simulator</m3e-button
+              >
+              <m3e-button variant="tonal" size="small" href="./figures.html"
+                >Paper figures</m3e-button
+              >
+            </nav>
+            <m3e-button
+              id="paper"
+              class="source"
+              variant="text"
+              size="small"
+              href="https://www.nature.com/articles/s44172-024-00334-w"
+              target="_blank"
+              rel="noopener"
+              >Paper ↗</m3e-button
+            >
+          </div>
+        </header>
+        <main>
+          <div class="intro">
+            <h1>Paper figures</h1>
+            <p>
+              Recalculate the temperature and gelation histories for the four
+              published cooking schedules in Di Lorenzo et al. (2025).
+            </p>
+          </div>
+          <div id="sheets"></div>
+          <m3e-card variant="elevated" class="checks">
+            <div class="card-body">
+            <h2>Comparison with the paper</h2>
+            <p>
+              Figure readings below are approximate. Open circles show
+              center-curve samples read from the published article. To
+              reconstruct its heating times, these runs evaluate the Table 4
+              property fits on a kelvin scale. The original property data use
+              Celsius. Both conventions are available in the simulator.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Quantity</th>
+                    <th>Published</th>
+                    <th>Calculated</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarks"></tbody>
+              </table>
+            </div>
+            <p class="note">
+              Figure 2e shows a plateau near 333 K. The sous vide run uses the
+              65 °C bath specified in Methods (338.15 K). Figures 3–6 report
+              laboratory measurements of composition and texture.
+            </p>
+            </div>
+          </m3e-card>
+        </main>
       </div>
-    </header>
-    <main>
-      <div class="intro">
-        <h1>Paper figures</h1>
-        <p>
-          Recalculate the temperature and gelation histories for the four
-          published cooking schedules in Di Lorenzo et al. (2025).
-        </p>
-      </div>
-      <div id="sheets"></div>
-      <section class="checks">
-        <h2>Comparison with the paper</h2>
-        <p>
-          Figure readings below are approximate. Open circles show center-curve
-          samples read from the published article. To reconstruct its heating
-          times, these runs evaluate the Table 4 property fits on a kelvin
-          scale. The original property data use Celsius. Both conventions are
-          available in the simulator.
-        </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Quantity</th>
-                <th>Published</th>
-                <th>Calculated</th>
-              </tr>
-            </thead>
-            <tbody id="benchmarks"></tbody>
-          </table>
-        </div>
-        <p class="note">
-          Figure 2e shows a plateau near 333 K. The sous vide run uses the 65 °C
-          bath specified in Methods (338.15 K). Figures 3–6 report laboratory
-          measurements of composition and texture.
-        </p>
-      </section>
-    </main>
+    </m3e-theme>
     <script type="module" src="./figures.js"></script>
   </body>
 </html>

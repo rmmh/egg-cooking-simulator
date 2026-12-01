@@ -1,3 +1,7 @@
+import "@m3e/web/theme";
+import "@m3e/web/button";
+import "@m3e/web/card";
+
 const stage = (temperature, seconds) => ({ temperature, seconds });
 const schedules = {
   periodic: Array.from({ length: 8 }, () => [
@@ -97,10 +101,11 @@ function exportCsv(results, number) {
 }
 
 function figure(number, title, height, caption) {
-  const section = document.createElement("section");
+  const section = document.createElement("m3e-card");
+  section.setAttribute("variant", "elevated");
   section.className = "figure";
   section.innerHTML =
-    '<div class="figure-heading"><h2></h2><div class="actions"><button disabled>Save SVG</button><button disabled>Probe CSV</button></div></div><div class="stage" aria-live="polite"><p>Solving the heat equation…</p></div><small></small>';
+    '<div class="card-body"><div class="figure-heading"><h2></h2><div class="actions"><m3e-button variant="tonal" size="small" disabled>Save SVG</m3e-button><m3e-button variant="tonal" size="small" disabled>Probe CSV</m3e-button></div></div><div class="stage" aria-live="polite"><p>Solving the heat equation…</p></div><small></small></div>';
   section.querySelector("h2").textContent = "Figure " + number + " · " + title;
   section.querySelector("small").textContent = caption + " ";
   const link = document.createElement("a");
@@ -130,7 +135,7 @@ function figure(number, title, height, caption) {
     svg,
     finish(results) {
       section.querySelector(".stage").replaceChildren(svg);
-      const [save, csv] = section.querySelectorAll("button");
+      const [save, csv] = section.querySelectorAll("m3e-button");
       save.disabled = csv.disabled = false;
       save.onclick = () =>
         download(

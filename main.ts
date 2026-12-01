@@ -1,3 +1,17 @@
+import "@m3e/web/theme";
+import "@m3e/web/button";
+import "@m3e/web/icon-button";
+import "@m3e/web/button-group";
+import "@m3e/web/card";
+import "@m3e/web/slider";
+import "@m3e/web/progress-indicator";
+import "@m3e/web/expansion-panel";
+import "@m3e/web/switch";
+import type { M3eButtonElement } from "@m3e/web/button";
+import type { M3eIconButtonElement } from "@m3e/web/icon-button";
+import type { M3eLinearProgressIndicatorElement } from "@m3e/web/progress-indicator";
+import type { M3eSliderElement, M3eSliderThumbElement } from "@m3e/web/slider";
+import type { M3eSwitchElement } from "@m3e/web/switch";
 import { predictTexture } from "./texture";
 import type { SolveResult as Result, StageConfig as Stage } from "./solver";
 import {
@@ -39,6 +53,8 @@ type History = Field | "rate";
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
+const sw = (id: string) => el<M3eSwitchElement>(id);
+const m3btn = (id: string) => el<M3eButtonElement>(id);
 const select = (id: string) => el<HTMLSelectElement>(id);
 const numVal = (id: string) => Number(input(id).value);
 
@@ -73,11 +89,6 @@ const regimes: [number, number][][] = [
     [60, 10],
   ],
 ];
-
-const PLAY_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.1-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z"/></svg>';
-const PAUSE_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.5" height="15" rx="1.5"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5"/></svg>';
 
 let units: UnitSystem = "metric";
 let exposure: number[][] = [];
@@ -213,16 +224,16 @@ function renderPotFields(pot: PotSettings, altitudeM: number) {
     imp ? 18000 : 5500,
     "1",
   );
-  input("pot-enabled").checked = pot.enabled;
-  input("pot-circulated").checked = pot.circulated;
-  input("pot-refresh-cold").checked = pot.refreshCold;
+  sw("pot-enabled").checked = pot.enabled;
+  sw("pot-circulated").checked = pot.circulated;
+  sw("pot-refresh-cold").checked = pot.refreshCold;
   updatePotEnabledUI();
   input("altitude").oninput = updateBoilReadout;
   updateBoilReadout();
 }
 
 function updatePotEnabledUI() {
-  const on = input("pot-enabled").checked;
+  const on = sw("pot-enabled").checked;
   el("pot-fields").classList.toggle("disabled-fields", !on);
   el("vessel-preset-row").classList.toggle("disabled-fields", !on);
   el("circulated-row").classList.toggle("disabled-fields", !on);
@@ -256,14 +267,24 @@ function updateExposureLabels() {
   }
 }
 
+function renderStages(list: StageDef[]) {
+  el("stages").replaceChildren();
+  const canRemove = list.length > 1;
+  list.forEach((s, idx) =>
+    stageEditor(s.temperature, s.minutes, s.medium ?? "water", idx, canRemove),
+  );
+  el("add").hidden = false;
+}
+
 function stageEditor(
   tempC: number,
   minutes: number,
   medium: StageMedium = "water",
+  idx = el("stages").childElementCount,
+  canRemove = false,
 ) {
   const imp = units === "imperial";
   const group = document.createElement("fieldset");
-  const idx = el("stages").childElementCount;
   const showMedium = select("regime").selectedIndex === 5 || medium !== "water";
   const mediumSelect = showMedium
     ? `<label class="span-2">Medium<select id="med${idx}">` +
@@ -300,14 +321,16 @@ function stageEditor(
       }
     };
   }
-  if (select("regime").selectedIndex === 5 && idx > 0) {
-    const remove = document.createElement("button");
+  if (canRemove) {
+    const remove = document.createElement("m3e-button");
     remove.type = "button";
+    remove.variant = "text";
+    remove.size = "extra-small";
     remove.textContent = "Remove stage";
     remove.onclick = () => {
       const rest = readStagesC().filter((_, i) => i !== idx);
-      el("stages").replaceChildren();
-      rest.forEach((s) => stageEditor(s.temperature, s.minutes, s.medium));
+      select("regime").selectedIndex = 5;
+      renderStages(rest);
     };
     group.append(remove);
   }
@@ -341,7 +364,7 @@ function readState(): RecipeState {
     altitude: readAltitudeMeters(),
     units,
     pot: {
-      enabled: input("pot-enabled").checked,
+      enabled: sw("pot-enabled").checked,
       eggs: numVal("pot-eggs"),
       waterLiters: imp ? qtToL(numVal("pot-water")) : numVal("pot-water"),
       panMaterial: select("pot-material").value as PanMaterial,
@@ -350,8 +373,8 @@ function readState(): RecipeState {
       coldWaterLiters: imp
         ? qtToL(numVal("pot-cold-water"))
         : numVal("pot-cold-water"),
-      refreshCold: input("pot-refresh-cold").checked,
-      circulated: input("pot-circulated").checked,
+      refreshCold: sw("pot-refresh-cold").checked,
+      circulated: sw("pot-circulated").checked,
     },
   };
 }
@@ -360,20 +383,18 @@ function applyState(s: RecipeState) {
   units = s.units;
   syncUnitButtons();
   select("regime").selectedIndex = s.regime;
-  el("stages").replaceChildren();
-  s.stages.forEach((st) => stageEditor(st.temperature, st.minutes, st.medium));
+  renderStages(s.stages);
   input("cycles").value = String(s.cycles);
   select("cooldown").value = s.cooldown;
   select("scale").value = s.scale;
-  el("add").hidden = s.regime !== 5;
   renderGeometryFields(s.width, s.length, s.yolk, s.initial);
   renderPotFields(s.pot, s.altitude);
   updateExposureLabels();
 }
 
 function syncUnitButtons() {
-  el("unit-metric").classList.toggle("active-unit", units === "metric");
-  el("unit-imperial").classList.toggle("active-unit", units === "imperial");
+  m3btn("unit-metric").selected = units === "metric";
+  m3btn("unit-imperial").selected = units === "imperial";
 }
 
 function switchUnits(next: UnitSystem) {
@@ -389,16 +410,20 @@ function switchUnits(next: UnitSystem) {
 
 function loadPreset() {
   const k = select("regime").selectedIndex;
-  el("stages").replaceChildren();
-  regimes[k].forEach(([t, m]) => stageEditor(t, m));
+  renderStages(
+    regimes[k].map(([temperature, minutes]) => ({
+      temperature,
+      minutes,
+      medium: "water",
+    })),
+  );
   input("cycles").value = k === 0 ? "8" : "1";
   select("scale").value = k >= 4 ? "celsius" : "kelvin";
-  el("add").hidden = k !== 5;
 }
 
-el("unit-metric").onclick = () => switchUnits("metric");
-el("unit-imperial").onclick = () => switchUnits("imperial");
-input("pot-enabled").onchange = updatePotEnabledUI;
+el("unit-metric").addEventListener("click", () => switchUnits("metric"));
+el("unit-imperial").addEventListener("click", () => switchUnits("imperial"));
+sw("pot-enabled").addEventListener("change", updatePotEnabledUI);
 
 select("vessel-preset").onchange = () => {
   const preset = VESSEL_PRESETS.find(
@@ -430,13 +455,18 @@ select("regime").onchange = () => {
   loadPreset();
   el("status").textContent = "Run to apply this schedule.";
 };
-el("add").onclick = () => stageEditor(65, 5);
+el("add").onclick = () => {
+  const list = readStagesC();
+  select("regime").selectedIndex = 5;
+  list.push({ temperature: 65, minutes: 5, medium: "water" });
+  renderStages(list);
+};
 
 el("share-btn").onclick = async () => {
   const hash = encodeRecipe(readState());
   history.replaceState(null, "", hash);
   const url = location.href;
-  const label = el("share-btn").querySelector("span") ?? el("share-btn");
+  const label = el("share-label");
   try {
     await navigator.clipboard.writeText(url);
     label.textContent = "Copied!";
@@ -448,19 +478,18 @@ el("share-btn").onclick = async () => {
   }, 1800);
 };
 
-el("pin-btn").onclick = () => {
+el("pin-btn").addEventListener("change", () => {
   if (!result) return;
-  if (pinned) {
-    pinned = null;
-    el("pin-btn").textContent = "Pin baseline";
-    el("pin-btn").classList.remove("pinned");
-  } else {
+  const btn = m3btn("pin-btn");
+  if (btn.selected) {
     pinned = result;
-    el("pin-btn").textContent = "Clear pin";
-    el("pin-btn").classList.add("pinned");
+    btn.textContent = "Clear pin";
+  } else {
+    pinned = null;
+    btn.textContent = "Pin baseline";
   }
   draw();
-};
+});
 
 el("opt-run").onclick = () => {
   const s = readState();
@@ -481,9 +510,7 @@ el("opt-run").onclick = () => {
       cycles: number;
     };
     select("regime").selectedIndex = 5;
-    el("add").hidden = false;
-    el("stages").replaceChildren();
-    stageDefs.forEach((st) => stageEditor(st.temperature, st.minutes));
+    renderStages(stageDefs);
     input("cycles").value = String(cycles);
     run();
   };
@@ -508,8 +535,9 @@ el("opt-run").onclick = () => {
 function stop() {
   clearInterval(timer);
   timer = 0;
-  el("play").innerHTML = PLAY_ICON;
-  el("play").setAttribute("aria-label", "Play simulation");
+  const playBtn = el<M3eIconButtonElement>("play");
+  playBtn.selected = false;
+  playBtn.setAttribute("aria-label", "Play simulation");
 }
 
 function updateLegend() {
@@ -522,7 +550,7 @@ function updateLegend() {
       fmtLength(d, units) +
       "</span>",
   );
-  if (input("pot-enabled").checked) {
+  if (sw("pot-enabled").checked) {
     items.push(
       '<span><i style="background:#26332c;border-top:1px dashed #26332c"></i>Bath</span>',
     );
@@ -580,7 +608,8 @@ function run() {
     result = data.result;
     updateExposure();
     frame = result.times.length - 1;
-    input("time").max = String(frame);
+    el<M3eSliderElement>("time-slider").max = frame;
+    el<M3eSliderThumbElement>("time").value = frame;
     el("status").textContent = "Simulation complete";
     updateLegend();
     draw();
@@ -797,7 +826,7 @@ function chart() {
     });
     ctx.stroke();
   });
-  if (key === "temperature" && input("pot-enabled").checked) {
+  if (key === "temperature" && sw("pot-enabled").checked) {
     ctx.save();
     ctx.strokeStyle = "#26332c";
     ctx.lineWidth = 1.5;
@@ -852,7 +881,7 @@ function fmtLog(v: number): string {
 function draw() {
   if (!result) return;
   const t = Math.round(result.times[frame]);
-  input("time").value = String(frame);
+  el<M3eSliderThumbElement>("time").value = frame;
   el("clock").textContent =
     Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
   el("center").textContent = fmtTemp(result.temperature[frame][0], units);
@@ -867,7 +896,7 @@ function draw() {
     ["yolk", yolk],
     ["albumen", albumen],
   ] as const) {
-    el<HTMLProgressElement>(id + "-bar").value = mean;
+    el<M3eLinearProgressIndicatorElement>(id + "-bar").value = mean;
     el(id + "-mean").textContent = (100 * mean).toFixed(1) + "%";
   }
   const [ovalbumin, ovotransferrin] = result.whiteProteins[frame];
@@ -877,7 +906,7 @@ function draw() {
     ["oval", ovalbumin],
     ["yolk-hard", yolkHardening],
   ] as const) {
-    el<HTMLProgressElement>(id + "-bar").value = mean;
+    el<M3eLinearProgressIndicatorElement>(id + "-bar").value = mean;
     el(id + "-mean").textContent = (100 * mean).toFixed(1) + "%";
   }
   const texture = predictTexture({
@@ -929,7 +958,7 @@ function draw() {
   scaleNote.hidden = !texture.scaleNote;
   scaleNote.textContent = texture.scaleNote ?? "";
   const recEl = el("recovery-readout");
-  if (input("pot-enabled").checked) {
+  if (sw("pot-enabled").checked) {
     const startTemp = result.bath[1] ?? result.bath[0];
     let minBath = startTemp;
     let dipped = false;
@@ -960,31 +989,30 @@ el("settings").onsubmit = (e) => {
   e.preventDefault();
   run();
 };
-input("time").oninput = () => {
+el("time-slider").addEventListener("input", () => {
   stop();
-  frame = numVal("time");
+  frame = Math.round(el<M3eSliderThumbElement>("time").value ?? 0);
   draw();
-};
-el("play").onclick = () => {
+});
+el("play").addEventListener("change", () => {
   if (!result) return;
-  if (timer) {
+  const playBtn = el<M3eIconButtonElement>("play");
+  if (!playBtn.selected) {
     stop();
     return;
   }
   if (frame === result.times.length - 1) frame = 0;
-  el("play").innerHTML = PAUSE_ICON;
-  el("play").setAttribute("aria-label", "Pause simulation");
+  playBtn.setAttribute("aria-label", "Pause simulation");
   timer = window.setInterval(() => {
     draw();
     if (frame === result.times.length - 1) stop();
     else frame++;
   }, 70);
-};
+});
 select("field").onchange = draw;
 select("quantity").onchange = draw;
 window.addEventListener("resize", draw);
 
-el("play").innerHTML = PLAY_ICON;
 // Initialize from URL hash if present, otherwise default paper Periodic preset.
 const fromHash = decodeRecipe(location.hash);
 if (fromHash) {

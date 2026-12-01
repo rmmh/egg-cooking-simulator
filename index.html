@@ -3,454 +3,603 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#fbf8f3" />
+    <meta name="theme-color" content="#faf6ee" />
     <title>Ovum Lab · Egg cooking simulator</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./style.css" />
+    <style>
+      html,
+      body {
+        background: #faf6ee;
+        margin: 0;
+      }
+      m3e-theme:not(:defined) {
+        opacity: 0;
+      }
+      m3e-theme:defined {
+        opacity: 1;
+        transition: opacity 150ms ease-out;
+      }
+    </style>
   </head>
   <body>
-    <header class="top-bar">
-      <div class="header-inner">
-        <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
-        <nav aria-label="Primary">
-          <a class="active" href="./">Simulator</a>
-          <a href="./figures.html">Paper figures</a>
-        </nav>
-        <div class="header-actions">
-          <div class="unit-toggle" role="group" aria-label="Unit system">
-            <button type="button" id="unit-metric" class="active-unit">
-              Metric
-            </button>
-            <button type="button" id="unit-imperial">Imperial</button>
-          </div>
-          <button type="button" id="share-btn" class="tonal-btn">
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-            <span>Share</span>
-          </button>
-          <a
-            class="source"
-            href="https://www.nature.com/articles/s44172-024-00334-w"
-            target="_blank"
-            rel="noopener"
-            >Paper ↗</a
-          >
-        </div>
-      </div>
-    </header>
-
-    <main>
-      <div class="intro">
-        <h1>Egg cooking simulator</h1>
-        <p>
-          Finite-element heat transfer, protein denaturation, and texture
-          prediction for periodic, sous vide, and traditional cooking.
-        </p>
-      </div>
-
-      <div class="workspace">
-        <form id="settings" class="panel setup-sheet">
-          <div class="head">
-            <h2>Setup</h2>
-            <span class="pill-tag">FEM · 2D Axisymmetric</span>
-          </div>
-
-          <label
-            >Cooking regime<select id="regime">
-              <option>Periodic cooking</option>
-              <option>Hard-boiled</option>
-              <option>Soft-boiled</option>
-              <option>Sous vide</option>
-              <option>Onsen egg</option>
-              <option>Custom sequence</option>
-            </select></label
-          >
-
-          <div class="group">
-            <h3>Bath schedule</h3>
-            <div id="stages"></div>
-            <button id="add" type="button" class="tonal-btn small-btn" hidden>
-              + Add stage
-            </button>
-            <div class="schedule-meta">
-              <label
-                >Cycles<input
-                  id="cycles"
-                  type="number"
-                  min="1"
-                  max="50"
-                  required
-                  value="8"
-              /></label>
-              <label
-                >Cooldown<select id="cooldown">
-                  <option value="none">None</option>
-                  <option value="air5">Air cool · 5 min</option>
-                  <option value="air10">Air cool · 10 min</option>
-                  <option value="ice3">Ice bath · 3 min</option>
-                  <option value="ice5">Ice bath · 5 min</option>
-                </select></label
+    <m3e-theme
+      color="#3B6947"
+      scheme="light"
+      variant="tonal-spot"
+      motion="expressive"
+    >
+      <div class="egg-palette">
+        <header class="top-bar">
+          <div class="header-inner">
+            <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
+            <nav aria-label="Primary">
+              <m3e-button variant="tonal" size="small" href="./"
+                >Simulator</m3e-button
+              >
+              <m3e-button variant="text" size="small" href="./figures.html"
+                >Paper figures</m3e-button
+              >
+            </nav>
+            <div class="header-actions">
+              <m3e-button-group
+                variant="connected"
+                size="extra-small"
+                aria-label="Unit system"
+              >
+                <m3e-button
+                  id="unit-metric"
+                  variant="tonal"
+                  size="extra-small"
+                  toggle
+                  selected
+                  >Metric</m3e-button
+                >
+                <m3e-button
+                  id="unit-imperial"
+                  variant="tonal"
+                  size="extra-small"
+                  toggle
+                  >Imperial</m3e-button
+                >
+              </m3e-button-group>
+              <m3e-button id="share-btn" variant="tonal" size="small">
+                <svg
+                  slot="icon"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                  />
+                  <path
+                    d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                  />
+                </svg>
+                <span id="share-label">Share</span>
+              </m3e-button>
+              <m3e-button
+                class="source"
+                variant="text"
+                size="small"
+                href="https://www.nature.com/articles/s44172-024-00334-w"
+                target="_blank"
+                rel="noopener"
+                >Paper ↗</m3e-button
               >
             </div>
           </div>
+        </header>
 
-          <details class="m3-accordion">
-            <summary>Find a schedule</summary>
-            <div class="accordion-body">
-              <div class="optimizer-grid">
-                <label
-                  >Target yolk<select id="opt-yolk">
-                    <option value="runny">Runny core</option>
-                    <option value="creamy">Creamy &amp; spreadable</option>
-                    <option value="jammy" selected>Creamy &amp; jammy</option>
-                    <option value="fudgy">Fudgy</option>
-                    <option value="hard">Firm &amp; crumbly</option>
-                  </select></label
-                >
-                <label
-                  >Target albumen<select id="opt-albumen">
-                    <option value="silky">Silky &amp; loose</option>
-                    <option value="tender" selected>Tender &amp; set</option>
-                    <option value="firm">Firm &amp; set</option>
-                  </select></label
-                >
-                <label
-                  >Method<select id="opt-style">
-                    <option value="periodic">Periodic (2 baths)</option>
-                    <option value="single">Single bath</option>
-                  </select></label
-                >
-              </div>
-              <button id="opt-run" type="button" class="tonal-btn full-btn">
-                Find optimal schedule
-              </button>
-            </div>
-          </details>
+        <main>
+          <div class="intro">
+            <h1>Egg cooking simulator</h1>
+            <p>
+              Finite-element heat transfer, protein denaturation, and texture
+              prediction for periodic, sous vide, and traditional cooking.
+            </p>
+          </div>
 
-          <details class="m3-accordion">
-            <summary>Egg properties</summary>
-            <div class="accordion-body">
-              <label
-                >Size preset<select id="egg-preset">
-                  <option value="paper">Paper (95 g · 50×70 mm)</option>
-                  <option value="small">Small (45 g · 40×53 mm)</option>
-                  <option value="medium">Medium (55 g · 42×56 mm)</option>
-                  <option value="large">Large (60 g · 44×58 mm)</option>
-                  <option value="xl">XL (70 g · 46×62 mm)</option>
-                </select></label
-              >
-              <div class="temp-chips">
-                <button type="button" id="temp-fridge">Fridge</button>
-                <button type="button" id="temp-room">Room temp</button>
-              </div>
-              <div id="geometry"></div>
-            </div>
-          </details>
-
-          <details class="m3-accordion">
-            <summary>Pot, sous vide &amp; altitude</summary>
-            <div class="accordion-body">
-              <label class="check-row"
-                ><input type="checkbox" id="pot-enabled" /> Model finite bath
-                &amp; batch heat drop</label
-              >
-              <label class="preset-row" id="vessel-preset-row"
-                >Vessel / heater preset<select id="vessel-preset">
-                  <option value="stovetop">
-                    Stovetop saucepan (1.5 L · 1200 W)
-                  </option>
-                  <option value="dutchOven">
-                    Cast-iron Dutch oven (3 L · 1200 W)
-                  </option>
-                  <option value="offHeat">
-                    Off-heat passive pot (1.5 L · 0 W)
-                  </option>
-                  <option value="svNano">
-                    Sous vide · 750 W circulator (4 L)
-                  </option>
-                  <option value="svPro">
-                    Sous vide · 1100 W circulator (6 L)
-                  </option>
-                  <option value="svCommercial">
-                    Sous vide · 1500 W bath (10 L)
-                  </option>
-                </select></label
-              >
-              <div id="pot-fields"></div>
-              <label class="check-row" id="circulated-row"
-                ><input type="checkbox" id="pot-circulated" /> Circulated /
-                lidded sous vide bath</label
-              >
-              <label class="check-row" id="refresh-cold-row"
-                ><input type="checkbox" id="pot-refresh-cold" /> Refresh cold
-                bowl each cycle</label
-              >
-              <div id="altitude-field"></div>
-              <p class="boil-note" id="boil-readout"></p>
-              <p class="boil-note" id="recovery-readout" hidden></p>
-            </div>
-          </details>
-
-          <label class="scale"
-            >Thermal-property convention<select id="scale">
-              <option value="kelvin">Paper figure reconstruction (K)</option>
-              <option value="celsius">Source correlations (°C)</option>
-            </select></label
-          >
-
-          <button class="run" id="run">
-            <span>Run simulation</span>
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
-          </button>
-          <output id="status" aria-live="polite"></output>
-        </form>
-
-        <div class="right">
-          <section class="panel viewer">
-            <div class="head">
-              <h2>Cross-section</h2>
-              <select id="field" aria-label="Cross-section field">
-                <option value="temperature">Temperature</option>
-                <option value="degree">Cooking degree</option>
-              </select>
-            </div>
-            <div class="stage">
-              <canvas
-                id="egg"
-                width="710"
-                height="350"
-                aria-label="Simulated egg cross-section"
-              ></canvas>
-              <div class="fieldlegend">
-                <span id="maximum">100°</span><i></i
-                ><span id="minimum">20°</span>
-              </div>
-            </div>
-            <div class="transport">
-              <button id="play" aria-label="Play simulation"></button>
-              <input
-                type="range"
-                id="time"
-                min="0"
-                max="1"
-                value="1"
-                aria-label="Simulation time"
-              />
-              <output id="clock">—</output>
-            </div>
-            <div class="metrics">
-              <div class="metric-tile">
-                <span>Yolk center</span><strong id="center">—</strong>
-              </div>
-              <div class="metric-tile">
-                <span>Mid-albumen</span><strong id="white">—</strong>
-              </div>
-              <div class="metric-tile">
-                <span>Bath</span><strong id="bath">—</strong>
-              </div>
-            </div>
-          </section>
-
-          <section class="panel gelation texture">
-            <div class="head">
-              <h2>Predicted texture &amp; gelation</h2>
-              <strong id="safety-status" class="safety-pill">—</strong>
-            </div>
-
-            <div class="texture-grid">
-              <div class="texture-card yolk-card">
-                <span class="texture-phase">Yolk</span>
-                <strong id="yolk-texture">—</strong>
-                <div class="texture-meta">
-                  <span class="meta-chip" id="yolk-closest">—</span>
-                  <span class="meta-chip" id="yolk-hardness">—</span>
+          <div class="workspace">
+            <m3e-card variant="filled" class="setup-card">
+              <form id="settings" class="setup-sheet">
+                <div class="head">
+                  <h2>Setup</h2>
+                  <span class="pill-tag">FEM · 2D Axisymmetric</span>
                 </div>
-                <p id="yolk-detail"></p>
-              </div>
-              <div class="texture-card albumen-card">
-                <span class="texture-phase">Albumen</span>
-                <strong id="albumen-texture">—</strong>
-                <div class="texture-meta">
-                  <span class="meta-chip" id="albumen-closest">—</span>
-                  <span class="meta-chip" id="albumen-hardness">—</span>
+
+                <label
+                  >Cooking regime<select id="regime">
+                    <option>Periodic cooking</option>
+                    <option>Hard-boiled</option>
+                    <option>Soft-boiled</option>
+                    <option>Sous vide</option>
+                    <option>Onsen egg</option>
+                    <option>Custom sequence</option>
+                  </select></label
+                >
+
+                <div class="group">
+                  <h3>Bath schedule</h3>
+                  <div id="stages"></div>
+                  <m3e-button
+                    id="add"
+                    type="button"
+                    variant="tonal"
+                    size="extra-small"
+                    >+ Add stage</m3e-button
+                  >
+                  <div class="schedule-meta">
+                    <label
+                      >Cycles<input
+                        id="cycles"
+                        type="number"
+                        min="1"
+                        max="50"
+                        required
+                        value="8"
+                    /></label>
+                    <label
+                      >Cooldown<select id="cooldown">
+                        <option value="none">None</option>
+                        <option value="air5">Air cool · 5 min</option>
+                        <option value="air10">Air cool · 10 min</option>
+                        <option value="ice3">Ice bath · 3 min</option>
+                        <option value="ice5">Ice bath · 5 min</option>
+                      </select></label
+                    >
+                  </div>
                 </div>
-                <p id="albumen-detail"></p>
-              </div>
-            </div>
 
-            <div class="progress-grid">
-              <div class="phase">
-                <label for="yolk-bar">Yolk gelation</label>
-                <progress id="yolk-bar" max="1" value="0"></progress>
-                <output id="yolk-mean">—</output>
-              </div>
-              <div class="phase">
-                <label for="albumen-bar">Albumen gelation</label>
-                <progress id="albumen-bar" max="1" value="0"></progress>
-                <output id="albumen-mean">—</output>
-              </div>
-              <div class="phase">
-                <label for="ovt-bar">Ovotransferrin</label>
-                <progress id="ovt-bar" max="1" value="0"></progress>
-                <output id="ovt-mean">—</output>
-              </div>
-              <div class="phase">
-                <label for="oval-bar">Ovalbumin</label>
-                <progress id="oval-bar" max="1" value="0"></progress>
-                <output id="oval-mean">—</output>
-              </div>
-              <div class="phase">
-                <label for="yolk-hard-bar">Yolk hardening</label>
-                <progress id="yolk-hard-bar" max="1" value="0"></progress>
-                <output id="yolk-hard-mean">—</output>
-              </div>
-            </div>
+                <div class="setup-accordion">
+                  <m3e-expansion-panel>
+                    <span slot="header">Find a schedule</span>
+                    <div class="optimizer-grid">
+                      <label
+                        >Target yolk<select id="opt-yolk">
+                          <option value="runny">Runny core</option>
+                          <option value="creamy">Creamy &amp; spreadable</option>
+                          <option value="jammy" selected>
+                            Creamy &amp; jammy
+                          </option>
+                          <option value="fudgy">Fudgy</option>
+                          <option value="hard">Firm &amp; crumbly</option>
+                        </select></label
+                      >
+                      <label
+                        >Target albumen<select id="opt-albumen">
+                          <option value="silky">Silky &amp; loose</option>
+                          <option value="tender" selected>
+                            Tender &amp; set
+                          </option>
+                          <option value="firm">Firm &amp; set</option>
+                        </select></label
+                      >
+                      <label
+                        >Method<select id="opt-style">
+                          <option value="periodic">Periodic (2 baths)</option>
+                          <option value="single">Single bath</option>
+                        </select></label
+                      >
+                    </div>
+                    <m3e-button
+                      id="opt-run"
+                      type="button"
+                      variant="tonal"
+                      size="small"
+                      class="full-btn"
+                      >Find optimal schedule</m3e-button
+                    >
+                  </m3e-expansion-panel>
 
-            <div class="safety-strip">
-              <span class="strip-label">Salmonella reduction</span>
-              <div class="safety-metrics">
-                <span>Center <strong id="salm-center">—</strong></span>
-                <span>Surface <strong id="salm-surface">—</strong></span>
-              </div>
-            </div>
+                  <m3e-expansion-panel>
+                    <span slot="header">Egg properties</span>
+                    <label
+                      >Size preset<select id="egg-preset">
+                        <option value="paper">Paper (95 g · 50×70 mm)</option>
+                        <option value="small">Small (45 g · 40×53 mm)</option>
+                        <option value="medium">
+                          Medium (55 g · 42×56 mm)
+                        </option>
+                        <option value="large">Large (60 g · 44×58 mm)</option>
+                        <option value="xl">XL (70 g · 46×62 mm)</option>
+                      </select></label
+                    >
+                    <div class="temp-chips">
+                      <m3e-button
+                        id="temp-fridge"
+                        type="button"
+                        variant="outlined"
+                        size="extra-small"
+                        >Fridge</m3e-button
+                      >
+                      <m3e-button
+                        id="temp-room"
+                        type="button"
+                        variant="outlined"
+                        size="extra-small"
+                        >Room temp</m3e-button
+                      >
+                    </div>
+                    <div id="geometry"></div>
+                  </m3e-expansion-panel>
 
-            <p id="pin-delta" class="pin-delta" hidden></p>
-            <p id="texture-scale-note" class="scale-note" hidden></p>
+                  <m3e-expansion-panel>
+                    <span slot="header">Pot, sous vide &amp; altitude</span>
+                    <label class="switch-row">
+                      <span>Model finite bath &amp; batch heat drop</span>
+                      <m3e-switch
+                        id="pot-enabled"
+                        icons="selected"
+                      ></m3e-switch>
+                    </label>
+                    <label class="preset-row" id="vessel-preset-row"
+                      >Vessel / heater preset<select id="vessel-preset">
+                        <option value="stovetop">
+                          Stovetop saucepan (1.5 L · 1200 W)
+                        </option>
+                        <option value="dutchOven">
+                          Cast-iron Dutch oven (3 L · 1200 W)
+                        </option>
+                        <option value="offHeat">
+                          Off-heat passive pot (1.5 L · 0 W)
+                        </option>
+                        <option value="svNano">
+                          Sous vide · 750 W circulator (4 L)
+                        </option>
+                        <option value="svPro">
+                          Sous vide · 1100 W circulator (6 L)
+                        </option>
+                        <option value="svCommercial">
+                          Sous vide · 1500 W bath (10 L)
+                        </option>
+                      </select></label
+                    >
+                    <div id="pot-fields"></div>
+                    <label class="switch-row" id="circulated-row">
+                      <span>Circulated / lidded sous vide bath</span>
+                      <m3e-switch
+                        id="pot-circulated"
+                        icons="selected"
+                      ></m3e-switch>
+                    </label>
+                    <label class="switch-row" id="refresh-cold-row">
+                      <span>Refresh cold bowl each cycle</span>
+                      <m3e-switch
+                        id="pot-refresh-cold"
+                        icons="selected"
+                      ></m3e-switch>
+                    </label>
+                    <div id="altitude-field"></div>
+                    <p class="boil-note" id="boil-readout"></p>
+                    <p class="boil-note" id="recovery-readout" hidden></p>
+                  </m3e-expansion-panel>
+                </div>
 
-            <details class="m3-accordion subtle-accordion">
-              <summary>How texture &amp; food safety are modeled</summary>
-              <div class="accordion-body">
-                <p>
-                  Albumen firmness follows two-stage Arrhenius denaturation:
-                  ovotransferrin (~62.5 °C onset) creates a loose, silky gel
-                  typical of sous vide and onsen eggs, while ovalbumin (~80 °C
-                  onset, Weijers et al. 2003) forms the firm opaque network.
-                  Yolk texture combines core vs. mean gelation with an
-                  LDL/granule hardening model (~80 °C onset, Woodward &amp;
-                  Cotterill 1987). Hardness values are empirical estimates
-                  anchored to Table 2 (TPA) of Di Lorenzo et al. (2025).
-                  Pasteurization integrates <em>Salmonella</em> Enteritidis
-                  lethality (D<sub>60</sub> = 10.2 s, z = 4.08 °C; Abbasnezhad
-                  et al. 2016) against the 5-log target.
-                </p>
-              </div>
-            </details>
-          </section>
+                <label class="scale"
+                  >Thermal-property convention<select id="scale">
+                    <option value="kelvin">
+                      Paper figure reconstruction (K)
+                    </option>
+                    <option value="celsius">Source correlations (°C)</option>
+                  </select></label
+                >
 
-          <section class="panel history">
-            <div class="head">
-              <h2>Probe histories</h2>
-              <div class="head-controls">
-                <button type="button" id="pin-btn" class="tonal-btn small-btn">
-                  Pin baseline
-                </button>
-                <select id="quantity" aria-label="History quantity">
-                  <option value="temperature">Temperature</option>
-                  <option value="degree">Cooking degree</option>
-                  <option value="rate">Cooking rate (1/s)</option>
-                </select>
-              </div>
-            </div>
-            <div class="plot-wrap">
-              <canvas
-                id="plot"
-                width="800"
-                height="215"
-                aria-label="Time histories of equatorial probes"
-              ></canvas>
-            </div>
-            <div id="legend"></div>
-          </section>
-
-          <section class="panel gelation exposure-card">
-            <div class="head">
-              <h2>Yolk heat exposure</h2>
-              <label class="inline-select"
-                >Reference temperature (°C)<select id="exposure-limit">
-                  <option>70</option>
-                  <option>75</option>
-                  <option selected>80</option>
-                  <option>85</option>
-                  <option>90</option>
-                  <option>95</option>
-                </select></label
-              >
-            </div>
-            <div class="exposure">
-              <div class="metric-tile">
-                <span>Yolk center above threshold</span>
-                <strong id="core-exposure">—</strong>
-              </div>
-              <div class="metric-tile">
-                <span>Yolk surface (equator)</span>
-                <strong id="interface-exposure">—</strong>
-              </div>
-            </div>
-            <details class="m3-accordion subtle-accordion">
-              <summary>Overcooking &amp; green-ring context</summary>
-              <div class="accordion-body">
-                <p>
-                  Extended high-temperature exposure increases yolk hardness and
-                  drives ferrous sulfide (green ring) formation where albumen
-                  hydrogen sulfide meets yolk iron. Rapid ice-bath cooling
-                  limits carryover heat retained after boiling.
-                  <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x"
-                    >Yolk texture study</a
+                <m3e-button
+                  id="run"
+                  class="run-btn"
+                  variant="filled"
+                  size="medium"
+                  type="submit"
+                >
+                  Run simulation
+                  <svg
+                    slot="trailing-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
-                  ·
-                  <a href="https://doi.org/10.1042/bj0140114"
-                    >Green ring experiments</a
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </m3e-button>
+                <output id="status" aria-live="polite"></output>
+              </form>
+            </m3e-card>
+
+            <div class="right">
+              <m3e-card variant="elevated" class="viewer">
+                <div class="head">
+                  <h2>Cross-section</h2>
+                  <select id="field" aria-label="Cross-section field">
+                    <option value="temperature">Temperature</option>
+                    <option value="degree">Cooking degree</option>
+                  </select>
+                </div>
+                <div class="stage">
+                  <canvas
+                    id="egg"
+                    width="710"
+                    height="350"
+                    aria-label="Simulated egg cross-section"
+                  ></canvas>
+                  <div class="fieldlegend">
+                    <span id="maximum">100°</span><i></i
+                    ><span id="minimum">20°</span>
+                  </div>
+                </div>
+                <div class="transport">
+                  <m3e-icon-button
+                    id="play"
+                    variant="tonal"
+                    toggle
+                    aria-label="Play simulation"
                   >
-                </p>
-              </div>
-            </details>
-          </section>
-        </div>
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.1-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z"
+                      />
+                    </svg>
+                    <svg
+                      slot="selected"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <rect x="6" y="4.5" width="4.5" height="15" rx="1.5" />
+                      <rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5" />
+                    </svg>
+                  </m3e-icon-button>
+                  <m3e-slider
+                    id="time-slider"
+                    size="small"
+                    min="0"
+                    max="1"
+                    step="1"
+                    aria-label="Simulation time"
+                  >
+                    <m3e-slider-thumb id="time" value="1"></m3e-slider-thumb>
+                  </m3e-slider>
+                  <output id="clock">—</output>
+                </div>
+                <div class="metrics">
+                  <div class="metric-tile">
+                    <span>Yolk center</span><strong id="center">—</strong>
+                  </div>
+                  <div class="metric-tile">
+                    <span>Mid-albumen</span><strong id="white">—</strong>
+                  </div>
+                  <div class="metric-tile">
+                    <span>Bath</span><strong id="bath">—</strong>
+                  </div>
+                </div>
+              </m3e-card>
+
+              <m3e-card variant="elevated" class="texture">
+                <div class="card-body">
+                <div class="head">
+                  <h2>Predicted texture &amp; gelation</h2>
+                  <strong id="safety-status" class="safety-pill">—</strong>
+                </div>
+
+                <div class="texture-grid">
+                  <div class="texture-card yolk-card">
+                    <span class="texture-phase">Yolk</span>
+                    <strong id="yolk-texture">—</strong>
+                    <div class="texture-meta">
+                      <span class="meta-chip" id="yolk-closest">—</span>
+                      <span class="meta-chip" id="yolk-hardness">—</span>
+                    </div>
+                    <p id="yolk-detail"></p>
+                  </div>
+                  <div class="texture-card albumen-card">
+                    <span class="texture-phase">Albumen</span>
+                    <strong id="albumen-texture">—</strong>
+                    <div class="texture-meta">
+                      <span class="meta-chip" id="albumen-closest">—</span>
+                      <span class="meta-chip" id="albumen-hardness">—</span>
+                    </div>
+                    <p id="albumen-detail"></p>
+                  </div>
+                </div>
+
+                <div class="progress-grid">
+                  <div class="phase">
+                    <label for="yolk-bar">Yolk gelation</label>
+                    <m3e-linear-progress-indicator
+                      id="yolk-bar"
+                      max="1"
+                      value="0"
+                    ></m3e-linear-progress-indicator>
+                    <output id="yolk-mean">—</output>
+                  </div>
+                  <div class="phase">
+                    <label for="albumen-bar">Albumen gelation</label>
+                    <m3e-linear-progress-indicator
+                      id="albumen-bar"
+                      max="1"
+                      value="0"
+                    ></m3e-linear-progress-indicator>
+                    <output id="albumen-mean">—</output>
+                  </div>
+                  <div class="phase">
+                    <label for="ovt-bar">Ovotransferrin</label>
+                    <m3e-linear-progress-indicator
+                      id="ovt-bar"
+                      max="1"
+                      value="0"
+                    ></m3e-linear-progress-indicator>
+                    <output id="ovt-mean">—</output>
+                  </div>
+                  <div class="phase">
+                    <label for="oval-bar">Ovalbumin</label>
+                    <m3e-linear-progress-indicator
+                      id="oval-bar"
+                      max="1"
+                      value="0"
+                    ></m3e-linear-progress-indicator>
+                    <output id="oval-mean">—</output>
+                  </div>
+                  <div class="phase">
+                    <label for="yolk-hard-bar">Yolk hardening</label>
+                    <m3e-linear-progress-indicator
+                      id="yolk-hard-bar"
+                      max="1"
+                      value="0"
+                    ></m3e-linear-progress-indicator>
+                    <output id="yolk-hard-mean">—</output>
+                  </div>
+                </div>
+
+                <div class="safety-strip">
+                  <span class="strip-label">Salmonella reduction</span>
+                  <div class="safety-metrics">
+                    <span>Center <strong id="salm-center">—</strong></span>
+                    <span>Surface <strong id="salm-surface">—</strong></span>
+                  </div>
+                </div>
+
+                <p id="pin-delta" class="pin-delta" hidden></p>
+                <p id="texture-scale-note" class="scale-note" hidden></p>
+
+                <m3e-expansion-panel class="info-panel">
+                  <span slot="header"
+                    >How texture &amp; food safety are modeled</span
+                  >
+                  <p class="panel-note">
+                    Albumen firmness follows two-stage Arrhenius denaturation:
+                    ovotransferrin (~62.5 °C onset) creates a loose, silky gel
+                    typical of sous vide and onsen eggs, while ovalbumin (~80 °C
+                    onset, Weijers et al. 2003) forms the firm opaque network.
+                    Yolk texture combines core vs. mean gelation with an
+                    LDL/granule hardening model (~80 °C onset, Woodward &amp;
+                    Cotterill 1987). Hardness values are empirical estimates
+                    anchored to Table 2 (TPA) of Di Lorenzo et al. (2025).
+                    Pasteurization integrates <em>Salmonella</em> Enteritidis
+                    lethality (D<sub>60</sub> = 10.2 s, z = 4.08 °C; Abbasnezhad
+                    et al. 2016) against the 5-log target.
+                  </p>
+                </m3e-expansion-panel>
+                </div>
+              </m3e-card>
+
+              <m3e-card variant="elevated" class="history">
+                <div class="head">
+                  <h2>Probe histories</h2>
+                  <div class="head-controls">
+                    <m3e-button
+                      id="pin-btn"
+                      type="button"
+                      variant="tonal"
+                      size="extra-small"
+                      toggle
+                      >Pin baseline</m3e-button
+                    >
+                    <select id="quantity" aria-label="History quantity">
+                      <option value="temperature">Temperature</option>
+                      <option value="degree">Cooking degree</option>
+                      <option value="rate">Cooking rate (1/s)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="plot-wrap">
+                  <canvas
+                    id="plot"
+                    width="800"
+                    height="215"
+                    aria-label="Time histories of equatorial probes"
+                  ></canvas>
+                </div>
+                <div id="legend"></div>
+              </m3e-card>
+
+              <m3e-card variant="elevated" class="exposure-card">
+                <div class="card-body">
+                <div class="head">
+                  <h2>Yolk heat exposure</h2>
+                  <label class="inline-select"
+                    >Reference temperature (°C)<select id="exposure-limit">
+                      <option>70</option>
+                      <option>75</option>
+                      <option selected>80</option>
+                      <option>85</option>
+                      <option>90</option>
+                      <option>95</option>
+                    </select></label
+                  >
+                </div>
+                <div class="exposure">
+                  <div class="metric-tile">
+                    <span>Yolk center above threshold</span>
+                    <strong id="core-exposure">—</strong>
+                  </div>
+                  <div class="metric-tile">
+                    <span>Yolk surface (equator)</span>
+                    <strong id="interface-exposure">—</strong>
+                  </div>
+                </div>
+                <m3e-expansion-panel class="info-panel">
+                  <span slot="header">Overcooking &amp; green-ring context</span>
+                  <p class="panel-note">
+                    Extended high-temperature exposure increases yolk hardness
+                    and drives ferrous sulfide (green ring) formation where
+                    albumen hydrogen sulfide meets yolk iron. Rapid ice-bath
+                    cooling limits carryover heat retained after boiling.
+                    <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x"
+                      >Yolk texture study</a
+                    >
+                    ·
+                    <a href="https://doi.org/10.1042/bj0140114"
+                      >Green ring experiments</a
+                    >
+                  </p>
+                </m3e-expansion-panel>
+                </div>
+              </m3e-card>
+            </div>
+          </div>
+
+          <footer>
+            <span
+              >Di Lorenzo, E. et al.
+              <a href="https://www.nature.com/articles/s44172-024-00334-w"
+                >Periodic cooking of eggs</a
+              >. <cite>Communications Engineering</cite> <strong>4</strong>,
+              Article 5 (2025).</span
+            >
+            <a class="footer-link" href="./figures.html"
+              >Compare paper figures →</a
+            >
+          </footer>
+        </main>
       </div>
-
-      <footer>
-        <span
-          >Di Lorenzo, E. et al.
-          <a href="https://www.nature.com/articles/s44172-024-00334-w"
-            >Periodic cooking of eggs</a
-          >. <cite>Communications Engineering</cite> <strong>4</strong>, Article
-          5 (2025).</span
-        >
-        <a class="footer-link" href="./figures.html"
-          >Compare paper figures →</a
-        >
-      </footer>
-    </main>
+    </m3e-theme>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

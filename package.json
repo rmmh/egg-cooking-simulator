@@ -11,5 +11,8 @@
   "devDependencies": {
     "typescript": "5.9.3",
     "vite": "7.3.6"
+  },
+  "dependencies": {
+    "@m3e/web": "^2.13.7"
   }
 }
