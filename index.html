@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf9f5" />
+    <title>Ovum Lab · Egg cooking simulator</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
+        <nav>
+          <a class="active" href="./">Simulator</a
+          ><a href="./figures.html">Paper figures</a>
+        </nav>
+        <a
+          class="source"
+          href="https://www.nature.com/articles/s44172-024-00334-w"
+          target="_blank"
+          rel="noopener"
+          >Research paper ↗</a
+        >
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>Egg cooking simulator</h1>
+        <p>
+          Explore how heat moves through an egg and changes its yolk and
+          albumen.
+        </p>
+      </div>
+      <div class="workspace">
+        <form id="settings" class="panel">
+          <div class="head">
+            <h2>Cooking setup</h2>
+            <span aria-hidden="true">☷</span>
+          </div>
+          <label
+            >Cooking regime<select id="regime">
+              <option>Periodic cooking</option>
+              <option>Hard-boiled</option>
+              <option>Soft-boiled</option>
+              <option>Sous vide</option>
+              <option>Onsen egg</option>
+              <option>Custom sequence</option>
+            </select></label
+          >
+          <div class="group">
+            <h3>Bath schedule</h3>
+            <div id="stages"></div>
+            <button id="add" type="button" hidden>+ Add stage</button
+            ><label
+              >Cycles<input
+                id="cycles"
+                type="number"
+                min="1"
+                max="50"
+                required
+                value="8"
+            /></label>
+          </div>
+          <details>
+            <summary>Egg properties</summary>
+            <div id="geometry"></div>
+          </details>
+          <label class="scale"
+            >Thermal-property convention<select id="scale">
+              <option value="kelvin">Paper figure reconstruction (K)</option>
+              <option value="celsius">Source correlations (°C)</option>
+            </select></label
+          >
+          <button class="run" id="run">Run simulation <b>→</b></button
+          ><output id="status" aria-live="polite"></output>
+        </form>
+        <div class="right">
+          <section class="panel viewer">
+            <div class="head">
+              <h2>Egg cross-section</h2>
+              <select id="field" aria-label="Cross-section field">
+                <option value="temperature">Temperature</option>
+                <option value="degree">Cooking degree</option>
+              </select>
+            </div>
+            <div class="stage">
+              <canvas
+                id="egg"
+                width="710"
+                height="350"
+                aria-label="Simulated egg cross-section"
+              ></canvas>
+              <div class="fieldlegend">
+                <span id="maximum">100°</span><i></i
+                ><span id="minimum">20°</span>
+              </div>
+            </div>
+            <div class="transport">
+              <button id="play" aria-label="Play simulation">▶</button
+              ><input
+                type="range"
+                id="time"
+                min="0"
+                max="1"
+                value="1"
+                aria-label="Simulation time"
+              /><output id="clock">—</output>
+            </div>
+            <div class="metrics">
+              <div>Yolk center<strong id="center">—</strong></div>
+              <div>Mid-albumen<strong id="white">—</strong></div>
+              <div>Bath temperature<strong id="bath">—</strong></div>
+            </div>
+          </section>
+          <section class="panel gelation">
+            <div class="head"><h2>Yolk and albumen gelation</h2></div>
+            <p>
+              Mean cooking degree at the selected time, weighted by volume. Each
+              region has its own protein gelation kinetics. The scale runs from
+              raw (0%) to the model’s fully gelled state (100%).
+            </p>
+            <div class="phase">
+              <label for="yolk-bar">Yolk</label
+              ><progress id="yolk-bar" max="1" value="0"></progress
+              ><output id="yolk-mean">—</output>
+            </div>
+            <div class="phase">
+              <label for="albumen-bar">Albumen</label
+              ><progress id="albumen-bar" max="1" value="0"></progress
+              ><output id="albumen-mean">—</output>
+            </div>
+          </section>
+          <section class="panel gelation">
+            <div class="head"><h2>Yolk heat exposure</h2></div>
+            <p>
+              Compare time spent above a reference temperature through the
+              selected frame. Change the threshold to explore different
+              schedules, including cooling.
+            </p>
+            <label
+              >Reference temperature (°C)<select id="exposure-limit">
+                <option>70</option>
+                <option>75</option>
+                <option selected>80</option>
+                <option>85</option>
+                <option>90</option>
+                <option>95</option>
+              </select></label
+            >
+            <div class="exposure">
+              <span>Yolk center <strong id="core-exposure">—</strong></span
+              ><span
+                >Yolk surface (equator)
+                <strong id="interface-exposure">—</strong></span
+              >
+            </div>
+            <details>
+              <summary>How does this relate to overcooking?</summary>
+              <p>
+                Experiments found increasing yolk hardness with hotter, longer
+                heating. The green ring forms where hydrogen sulfide from the
+                white meets iron in the yolk. Rapid cooling limits further
+                discoloration. Add a cool bath to a custom sequence to include
+                heat retained after boiling.
+              </p>
+              <p>
+                The threshold is a comparison setting. Predicting water loss or
+                ring thickness would require separate moisture and chemical
+                models.
+                <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x"
+                  >Yolk texture study</a
+                >
+                ·
+                <a href="https://doi.org/10.1042/bj0140114"
+                  >Green ring experiments</a
+                >
+              </p>
+            </details>
+          </section>
+          <section class="panel history">
+            <div class="head">
+              <h2>Probe histories</h2>
+              <select id="quantity" aria-label="History quantity">
+                <option value="temperature">Temperature (°C)</option>
+                <option value="degree">Cooking degree</option>
+                <option value="rate">Cooking rate (1/s)</option>
+              </select>
+            </div>
+            <canvas
+              id="plot"
+              width="800"
+              height="215"
+              aria-label="Time histories of equatorial probes"
+            ></canvas>
+            <div id="legend"></div>
+          </section>
+        </div>
+      </div>
+      <footer>
+        <span
+          >Di Lorenzo, E. et al.
+          <a href="https://www.nature.com/articles/s44172-024-00334-w"
+            >Periodic cooking of eggs</a
+          >. <cite>Communications Engineering</cite> <strong>4</strong>, Article
+          5 (2025). DOI 10.1038/s44172-024-00334-w.</span
+        ><a href="./figures.html">Compare paper figures →</a>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

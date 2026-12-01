@@ -1,0 +1,4 @@
+.git-local/
+dist/
+node_modules/
+/paper.pdf

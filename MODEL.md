@@ -1,0 +1,35 @@
+# Model and figure reference
+
+Di Lorenzo and colleagues model heat conduction and irreversible gelation in two homogeneous, isotropic regions. In the paper setup the surface follows the prescribed bath temperature and heat crosses the yolk–albumen interface continuously. A spherical yolk of radius 15 mm sits at the center of an axisymmetric oval 70 mm long and 50 mm wide. The interior starts at 20 °C with cooking degree zero. The model omits internal flow, air cell and moisture transport. [Methods and Table 4](https://www.nature.com/articles/s44172-024-00334-w)
+
+For each phase, the heat balance is ρ cₚ ∂T/∂t = ∇·(k ∇T). Local cooking degree follows dX/dt = K(1 − X), where K = A exp[−E/(R Tₖ)]. Thus X = 1 − exp(−∫K dt), and cooking continues during a cold stage wherever the egg remains warm. Tₖ is absolute temperature in kelvin. In the empirical property fits below T is in °C. [Thermal-property source, Table 1](https://doi.org/10.1002/fsn3.257)
+
+| Property | Yolk | Albumen |
+| --- | --- | --- |
+| k in W/(m K) | 0.395 + 0.0008 T | 0.5125 + 0.0013 T |
+| ρ in kg/m³ | 1037.3 − 0.1386 T − 0.0023 T² | 1043.3 − 0.0115 T − 0.0041 T² |
+| cₚ in J/(kg K) | 3120 | 3800 |
+| A in s⁻¹ | 2.72 × 10⁵⁰ | 4.85 × 10⁶⁰ |
+| E in J/mol | 344300 | 418500 |
+
+## Reading the figures
+
+Figure 1 alternates two minutes at 100 °C and two at 30 °C for eight cycles. It shows the imposed bath temperature, equatorial temperature profiles, local cooking degree and instantaneous cooking rate. Figure 2 compares 12 and 6 minutes at 100 °C and 60 minutes sous vide. The authors report finite-element output at 30-second intervals. Figure 2a and the Figure 1b drawing identify probes 0, 5, 10, 14, 16, 20 and 25 mm from the center. Figure 1d labels the third probe 15 mm.
+
+[Figure reference values](figure-reference.json) give approximate center-curve samples read from the published figures for visual comparison. Some values combine overlapping traces at the plot resolution. The paper's methods specify a 338.15 K sous-vide bath, while the temperature curves in Figure 2e level off near 333 K. A check independent of geometry is possible at the shell. For a 65 °C bath and 3600 s, Table 4 gives albumen X ≈ 0.326 using R = 8.31446 J/(mol K). Figure 2f shows roughly 0.39. The shell result depends only on the prescribed temperature and Eq. 3, so refining the spatial mesh cannot remove this difference.
+
+Figures 3–6 report experimental characterization, including spectroscopy and texture. Comparing these with cooking degree requires separate measurement data and a calibration for the observable being compared. [Paper and supplementary materials](https://pmc.ncbi.nlm.nih.gov/articles/PMC11802719/) · [Authors' data DOI](https://doi.org/10.6084/m9.figshare.26397538)
+
+## Temperature convention for figure reconstruction
+
+The figure-reconstruction option evaluates the two property polynomials using the numerical temperature in kelvin. This is an inference from the plotted heating times. For example, Figure 2c shows a central temperature of about 72 °C after 6 minutes. Entering absolute temperature into the property fits increases conductivity and reduces density, accelerating heating. The underlying physical-property study specifies Celsius. Use the Celsius option when exploring that study's empirical material model. Both options use absolute temperature for the Arrhenius law.
+
+With 24 radial elements and a maximum step of 2 s, this convention gives 72.34 °C at the center after 6 minutes in boiling water, compared with about 72 °C read from Figure 2c. The predicted cooking degree there is 0.33 against about 0.45 in Figure 2d. After 12 minutes the center reaches 96.85 °C and X = 1. After eight periodic cycles it reaches 68.83 °C and X = 0.977. The paper describes a periodic center temperature near 67 °C. The Celsius-fit calculation gives a center near 30 °C after six minutes. These comparisons quantify sensitivity to the convention and the residual difference from the published curves.
+
+The browser solver takes the unspecified oval contour to be an ellipsoid of revolution. It uses linear triangular elements on a quarter meridian aligned with the yolk boundary, axisymmetric volume weighting, lumped heat capacity and backward Euler time steps. Symmetry planes have zero normal heat flux. The two regions share temperature nodes at the interface. Gelation accumulates separately in each phase with the Arrhenius frequency evaluated at the midpoint temperature of each time step. A bath switch changes surface temperature immediately and preserves the accumulated cooking degree.
+
+## Gelation and overcooking
+
+The phase readouts average local cooking degree over yolk or albumen volume using the axisymmetric finite-element weights. Each phase uses its own kinetic constants. These values describe bulk gelation progress. Individual protein denaturation fractions would require separate rate laws.
+
+The exposure readouts integrate minutes above the selected temperature at the center and equatorial yolk surface, linearly interpolating threshold crossings between saved frames. They include any cooling stages in the schedule. The threshold is user-selected. The relationship to dryness and green color is qualitative. Experiments measured time- and temperature-dependent yolk hardening, and identified ferrous sulfide as the cause of the green ring. [Yolk texture](https://doi.org/10.1111/j.1365-2621.1987.tb13973.x) · [Ferrous sulfide formation](https://doi.org/10.1042/bj0140114)

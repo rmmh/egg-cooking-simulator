@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Paper figures · Egg cooking simulator</title>
+    <link rel="stylesheet" href="./figures.css" />
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="./">← Simulator</a
+        ><a
+          id="paper"
+          href="https://www.nature.com/articles/s44172-024-00334-w"
+          target="_blank"
+          rel="noopener"
+          >Read the paper ↗</a
+        >
+      </nav>
+      <header>
+        <h1>Paper figures</h1>
+        <p>
+          Recalculate the temperature and gelation histories for the four
+          published cooking schedules.
+        </p>
+      </header>
+      <div id="sheets"></div>
+      <section class="checks">
+        <h2>Comparison with the paper</h2>
+        <p>
+          Figure readings below are approximate. Open circles show center-curve
+          samples read from the published article. To reconstruct its heating
+          times, these runs evaluate the Table 4 property fits on a kelvin
+          scale. The original property data use Celsius. Both conventions are
+          available in the simulator.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Quantity</th>
+                <th>Published</th>
+                <th>Calculated</th>
+              </tr>
+            </thead>
+            <tbody id="benchmarks"></tbody>
+          </table>
+        </div>
+        <p>
+          Figure 2e shows a plateau near 333 K. The sous vide run uses the 65 °C
+          bath specified in Methods (338.15 K). Figures 3–6 report laboratory
+          measurements of composition and texture.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="./figures.js"></script>
+  </body>
+</html>
