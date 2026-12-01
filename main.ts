@@ -13,9 +13,14 @@ import type { M3eLinearProgressIndicatorElement } from "@m3e/web/progress-indica
 import type { M3eSliderElement, M3eSliderThumbElement } from "@m3e/web/slider";
 import type { M3eSwitchElement } from "@m3e/web/switch";
 import { predictTexture } from "./texture";
-import type { SolveResult as Result, StageConfig as Stage } from "./solver";
+import type {
+  OptimizeResult,
+  SolveResult as Result,
+  StageConfig as Stage,
+} from "./solver";
 import {
   DEFAULT_POT,
+  DEFAULT_REGIMES,
   EGG_PRESETS,
   PAN_MATERIALS,
   VESSEL_PRESETS,
@@ -75,20 +80,7 @@ const palette = [
   [255, 170, 89],
   [255, 241, 172],
 ];
-const regimes: [number, number][][] = [
-  [
-    [100, 2],
-    [30, 2],
-  ],
-  [[100, 12]],
-  [[100, 6]],
-  [[65, 60]],
-  [[68, 30]],
-  [
-    [80, 5],
-    [60, 10],
-  ],
-];
+const CUSTOM_REGIME = DEFAULT_REGIMES.length - 1;
 
 let units: UnitSystem = "metric";
 let exposure: number[][] = [];
@@ -225,6 +217,7 @@ function renderPotFields(pot: PotSettings, altitudeM: number) {
     "1",
   );
   sw("pot-enabled").checked = pot.enabled;
+  sw("pot-lid").checked = pot.lidOn;
   sw("pot-circulated").checked = pot.circulated;
   sw("pot-refresh-cold").checked = pot.refreshCold;
   updatePotEnabledUI();
@@ -236,6 +229,7 @@ function updatePotEnabledUI() {
   const on = sw("pot-enabled").checked;
   el("pot-fields").classList.toggle("disabled-fields", !on);
   el("vessel-preset-row").classList.toggle("disabled-fields", !on);
+  el("lid-row").classList.toggle("disabled-fields", !on);
   el("circulated-row").classList.toggle("disabled-fields", !on);
   el("refresh-cold-row").classList.toggle("disabled-fields", !on);
 }
@@ -285,10 +279,13 @@ function stageEditor(
 ) {
   const imp = units === "imperial";
   const group = document.createElement("fieldset");
-  const showMedium = select("regime").selectedIndex === 5 || medium !== "water";
+  const showMedium =
+    select("regime").selectedIndex === CUSTOM_REGIME || medium !== "water";
   const mediumSelect = showMedium
     ? `<label class="span-2">Medium<select id="med${idx}">` +
       `<option value="water"${medium === "water" ? " selected" : ""}>Water bath</option>` +
+      `<option value="steam"${medium === "steam" ? " selected" : ""}>Steam (local boil)</option>` +
+      `<option value="pressure"${medium === "pressure" ? " selected" : ""}>Pressure steam (117 °C / 242 °F)</option>` +
       `<option value="air"${medium === "air" ? " selected" : ""}>Air cool (carryover)</option>` +
       `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
       `</select></label>`
@@ -298,11 +295,11 @@ function stageEditor(
     (idx + 1) +
     "</legend>" +
     numberBox(
-      `Bath (${imp ? "°F" : "°C"})`,
+      `Temp (${imp ? "°F" : "°C"})`,
       "t" + idx,
       roundDisplay(toDisplayTemp(tempC, units), 1),
       imp ? 32 : 0,
-      imp ? 212 : 100,
+      imp ? 266 : 130,
     ) +
     numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
     mediumSelect;
@@ -318,6 +315,14 @@ function stageEditor(
         input("t" + idx).value = String(
           roundDisplay(toDisplayTemp(20, units), 1),
         );
+      } else if (medEl.value === "steam") {
+        input("t" + idx).value = String(
+          roundDisplay(toDisplayTemp(boilingPointC(readAltitudeMeters()), units), 1),
+        );
+      } else if (medEl.value === "pressure") {
+        input("t" + idx).value = String(
+          roundDisplay(toDisplayTemp(117, units), 1),
+        );
       }
     };
   }
@@ -329,7 +334,7 @@ function stageEditor(
     remove.textContent = "Remove stage";
     remove.onclick = () => {
       const rest = readStagesC().filter((_, i) => i !== idx);
-      select("regime").selectedIndex = 5;
+      select("regime").selectedIndex = CUSTOM_REGIME;
       renderStages(rest);
     };
     group.append(remove);
@@ -375,6 +380,7 @@ function readState(): RecipeState {
         : numVal("pot-cold-water"),
       refreshCold: sw("pot-refresh-cold").checked,
       circulated: sw("pot-circulated").checked,
+      lidOn: sw("pot-lid").checked,
     },
   };
 }
@@ -410,15 +416,14 @@ function switchUnits(next: UnitSystem) {
 
 function loadPreset() {
   const k = select("regime").selectedIndex;
-  renderStages(
-    regimes[k].map(([temperature, minutes]) => ({
-      temperature,
-      minutes,
-      medium: "water",
-    })),
-  );
-  input("cycles").value = k === 0 ? "8" : "1";
-  select("scale").value = k >= 4 ? "celsius" : "kelvin";
+  const def = DEFAULT_REGIMES[k] ?? DEFAULT_REGIMES[0];
+  renderStages(def.stages.map((s) => ({ ...s })));
+  input("cycles").value = String(def.cycles);
+  select("scale").value = k >= 4 ? "kelvin" : "kelvin";
+  if (def.potPatch) {
+    const s = readState();
+    renderPotFields({ ...s.pot, ...def.potPatch }, s.altitude);
+  }
 }
 
 el("unit-metric").addEventListener("click", () => switchUnits("metric"));
@@ -457,9 +462,13 @@ select("regime").onchange = () => {
 };
 el("add").onclick = () => {
   const list = readStagesC();
-  select("regime").selectedIndex = 5;
+  select("regime").selectedIndex = CUSTOM_REGIME;
   list.push({ temperature: 65, minutes: 5, medium: "water" });
   renderStages(list);
+};
+
+select("opt-style").onchange = () => {
+  el("opt-eggs-row").hidden = select("opt-style").value !== "offHeat";
 };
 
 el("share-btn").onclick = async () => {
@@ -493,6 +502,8 @@ el("pin-btn").addEventListener("change", () => {
 
 el("opt-run").onclick = () => {
   const s = readState();
+  const style = select("opt-style").value;
+  const optEggs = style === "offHeat" ? Math.max(1, numVal("opt-eggs") || 5) : s.pot.eggs;
   optWorker?.terminate();
   optWorker = new Worker(new URL("./solver.ts", import.meta.url), {
     type: "module",
@@ -505,20 +516,28 @@ el("opt-run").onclick = () => {
       el("status").textContent = data.error || "Optimization failed.";
       return;
     }
-    const { stageDefs, cycles } = data.optimized as {
-      stageDefs: StageDef[];
-      cycles: number;
-    };
-    select("regime").selectedIndex = 5;
+    const { stageDefs, cycles, potPatch, note } =
+      data.optimized as OptimizeResult;
+    select("regime").selectedIndex = CUSTOM_REGIME;
     renderStages(stageDefs);
     input("cycles").value = String(cycles);
+    if (potPatch) {
+      renderPotFields({ ...s.pot, ...potPatch }, s.altitude);
+    }
+    const optOut = el("opt-result");
+    if (note) {
+      optOut.hidden = false;
+      optOut.textContent = note;
+    } else {
+      optOut.hidden = true;
+    }
     run();
   };
   optWorker.postMessage({
     optimize: {
       targetYolk: select("opt-yolk").value,
       targetAlbumen: select("opt-albumen").value,
-      style: select("opt-style").value,
+      style,
       baseConfig: {
         width: s.width,
         length: s.length,
@@ -526,7 +545,7 @@ el("opt-run").onclick = () => {
         initial: s.initial,
         propertyScale: s.scale,
         altitude: s.altitude,
-        pot: s.pot,
+        pot: { ...s.pot, eggs: optEggs },
       },
     },
   });

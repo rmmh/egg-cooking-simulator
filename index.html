@@ -126,7 +126,9 @@
                     <option>Hard-boiled</option>
                     <option>Soft-boiled</option>
                     <option>Sous vide</option>
-                    <option>Onsen egg</option>
+                    <option>Steamed</option>
+                    <option>Pressure steamed (5-5-5)</option>
+                    <option>Off-heat steep</option>
                     <option>Custom sequence</option>
                   </select></label
                 >
@@ -190,9 +192,23 @@
                       <label
                         >Method<select id="opt-style">
                           <option value="periodic">Periodic (2 baths)</option>
-                          <option value="single">Single bath</option>
+                          <option value="offHeat">
+                            Off-heat steep (solve water volume)
+                          </option>
+                          <option value="steam">Steaming</option>
+                          <option value="pressure">Pressure steaming</option>
+                          <option value="single">Single water bath</option>
                         </select></label
                       >
+                      <label id="opt-eggs-row" hidden
+                        >Eggs in batch<input
+                          id="opt-eggs"
+                          type="number"
+                          min="1"
+                          max="36"
+                          step="1"
+                          value="5"
+                      /></label>
                     </div>
                     <m3e-button
                       id="opt-run"
@@ -202,6 +218,7 @@
                       class="full-btn"
                       >Find optimal schedule</m3e-button
                     >
+                    <p class="boil-note" id="opt-result" hidden></p>
                   </m3e-expansion-panel>
 
                   <m3e-expansion-panel>
@@ -268,6 +285,10 @@
                       </select></label
                     >
                     <div id="pot-fields"></div>
+                    <label class="switch-row" id="lid-row">
+                      <span>Lid on (blocks evaporation)</span>
+                      <m3e-switch id="pot-lid" icons="selected"></m3e-switch>
+                    </label>
                     <label class="switch-row" id="circulated-row">
                       <span>Circulated / lidded sous vide bath</span>
                       <m3e-switch

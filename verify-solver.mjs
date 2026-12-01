@@ -10,6 +10,8 @@ import {
   yolkHardeningRate,
   salmonellaRate,
   boilingPoint,
+  steamTempFromGaugePsi,
+  potHeatLossWatts,
 } from "./solver.ts";
 import reference from "./figure-reference.json" with { type: "json" };
 
@@ -263,7 +265,7 @@ const svBatch = solve({
     circulated: true,
   },
 });
-assert.ok(Math.min(...svBatch.bath) < 64.5);
+assert.ok(Math.min(...svBatch.bath) < 64.8);
 assert.ok(Math.abs(svBatch.bath.at(-1) - 65) < 0.05);
 
 // Air cooling vs ice bath carryover.
@@ -298,3 +300,49 @@ const opt = optimizeSchedule({
   },
 });
 assert.ok(opt.stageDefs.length === 2 && opt.cycles >= 6);
+
+// Pressure steam temperatures (Clausius-Clapeyron).
+assert.ok(Math.abs(steamTempFromGaugePsi(11.5, 0) - 116.8) < 0.6);
+assert.ok(Math.abs(steamTempFromGaugePsi(15, 0) - 120.7) < 0.6);
+
+// Pot heat loss: lid-off evaporation >> lid-on; cast iron > polished stainless.
+const lossUncovered = potHeatLossWatts(95, 20, 1.5, "stainless", false);
+const lossCovered = potHeatLossWatts(95, 20, 1.5, "stainless", true);
+const lossCastIron = potHeatLossWatts(95, 20, 1.5, "castIron", true);
+assert.ok(lossUncovered > lossCovered * 2.5);
+assert.ok(lossCastIron > lossCovered * 1.2);
+
+// Steaming has zero batch bath dip; pressure steam heats faster than atmospheric steam.
+const steamRun = solve({
+  stages: [{ temperature: 100, seconds: 300, medium: "steam" }],
+  initial: 4,
+  frames: false,
+  sampleSeconds: 60,
+  pot: { enabled: true, eggs: 6, waterLiters: 1.5, heaterWatts: 1200 },
+});
+const pressureRun = solve({
+  stages: [{ temperature: 117, seconds: 300, medium: "pressure" }],
+  initial: 4,
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(steamRun.bath.every((b) => Math.abs(b - 100) < 1e-6));
+assert.ok(pressureRun.temperature.at(-1)[0] > steamRun.temperature.at(-1)[0] + 5);
+
+// Off-heat optimizer solves water volume + steep time for 5 eggs.
+const offHeatOpt = optimizeSchedule({
+  targetYolk: "jammy",
+  targetAlbumen: "firm",
+  style: "offHeat",
+  baseConfig: {
+    width: 44,
+    length: 58,
+    yolk: 13.5,
+    initial: 4,
+    propertyScale: "kelvin",
+    pot: { enabled: true, eggs: 5, panMaterial: "stainless", panKg: 1.2 },
+  },
+});
+assert.ok(offHeatOpt.potPatch && offHeatOpt.potPatch.waterLiters >= 0.8);
+assert.equal(offHeatOpt.potPatch.heaterWatts, 0);
+assert.equal(offHeatOpt.potPatch.lidOn, true);

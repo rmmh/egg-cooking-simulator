@@ -2,7 +2,7 @@
 // the equator and rotation about the polar axis generate the complete egg.
 
 export type PropertyScale = "kelvin" | "celsius";
-export type StageMedium = "water" | "air" | "ice";
+export type StageMedium = "water" | "air" | "ice" | "steam" | "pressure";
 export type PanMaterial =
   | "stainless"
   | "castIron"
@@ -27,6 +27,7 @@ export interface PotConfig {
   coldWaterLiters?: number;
   refreshCold?: boolean;
   circulated?: boolean;
+  lidOn?: boolean;
   ambient?: number;
 }
 
@@ -75,14 +76,16 @@ export interface SolveResult {
 export interface OptimizeSpec {
   targetYolk: "runny" | "creamy" | "jammy" | "fudgy" | "hard";
   targetAlbumen: "silky" | "tender" | "firm";
-  style: "single" | "periodic";
+  style: "single" | "periodic" | "offHeat" | "steam" | "pressure";
   baseConfig: Omit<SolveConfig, "stages">;
 }
 
 export interface OptimizeResult {
-  stageDefs: { temperature: number; minutes: number }[];
+  stageDefs: { temperature: number; minutes: number; medium?: StageMedium }[];
   cycles: number;
   score: number;
+  potPatch?: Partial<PotConfig>;
+  note?: string;
 }
 
 interface MeshElement {
@@ -187,6 +190,77 @@ export function airHeatTransferCoeff(
   const taK = airC + 273.15;
   const hRad = 0.9 * 5.670374419e-8 * (tsK * tsK + taK * taK) * (tsK + taK);
   return hConv + hRad;
+}
+
+// Saturated steam temperature (°C) for a given gauge pressure (psi) and elevation (m).
+export function steamTempFromGaugePsi(
+  gaugePsi: number,
+  altitudeMeters = 0,
+): number {
+  const z = Math.max(-500, Math.min(6000, altitudeMeters));
+  const pAtm = 101325 * Math.pow(1 - 2.25577e-5 * z, 5.25588);
+  const pAbs = pAtm + Math.max(0, gaugePsi) * 6894.757;
+  const invT = 1 / 373.15 - (GAS / 40650) * Math.log(pAbs / 101325);
+  return 1 / invT - 273.15;
+}
+
+// Saturation vapor pressure of water (Pa) via Magnus-Tetens / Clausius-Clapeyron.
+function waterVaporPressurePa(celsius: number): number {
+  const tk = celsius + 273.15;
+  return 101325 * Math.exp((40650 / GAS) * (1 / 373.15 - 1 / tk));
+}
+
+const PAN_EMISSIVITY: Record<PanMaterial, number> = {
+  stainless: 0.2,
+  castIron: 0.85,
+  aluminum: 0.15,
+  copper: 0.15,
+  enamel: 0.9,
+  polycarbonate: 0.9,
+};
+
+// Physical heat loss (W) from a cylindrical pot of water to ambient room air:
+// includes sidewall/bottom convection & material-dependent radiation, plus
+// open-surface evaporative latent heat loss when the lid is off.
+export function potHeatLossWatts(
+  bathC: number,
+  ambientC: number,
+  waterLiters: number,
+  panMaterial: PanMaterial = "stainless",
+  lidOn = false,
+): number {
+  const dT = bathC - ambientC;
+  if (Math.abs(dT) < 1e-6) return 0;
+  const volM3 = Math.max(0.2, waterLiters) * 1e-3;
+  // Assume cylindrical pot filled to ~0.7*D height (V ≈ 0.55 * D^3)
+  const diameter = Math.cbrt(volM3 / 0.55);
+  const height = 0.9 * diameter;
+  const aTop = (Math.PI / 4) * diameter * diameter;
+  const aSide = Math.PI * diameter * height;
+  const eps = PAN_EMISSIVITY[panMaterial] ?? 0.5;
+  const tbK = bathC + 273.15;
+  const taK = ambientC + 273.15;
+  const hRad = eps * 5.670374419e-8 * (tbK * tbK + taK * taK) * (tbK + taK);
+  const hSide = 8 + hRad;
+  const qSide = aSide * hSide * dT;
+  const qBottom = aTop * 5 * dT;
+  let qTop: number;
+  if (lidOn) {
+    // Covered lid suppresses evaporation; only convection + radiation from lid top.
+    qTop = aTop * (9 + hRad) * dT;
+  } else {
+    // Open water surface: convection + radiation + evaporative latent heat flux.
+    const hRadWater =
+      0.95 * 5.670374419e-8 * (tbK * tbK + taK * taK) * (tbK + taK);
+    const qSensible = aTop * (10 + hRadWater) * dT;
+    const dpVapor = Math.max(
+      0,
+      waterVaporPressurePa(bathC) - 0.5 * waterVaporPressurePa(ambientC),
+    );
+    const qEvap = dT > 0 ? aTop * 0.12 * dpVapor : 0;
+    qTop = qSensible + qEvap;
+  }
+  return qSide + qBottom + qTop;
 }
 
 const PAN_CP: Record<PanMaterial, number> = {
@@ -456,7 +530,11 @@ export function solve(config: SolveConfig): SolveResult {
     throw Error("Check egg dimensions, mesh resolution and bath stages.");
   const potEnabled = Boolean(pot && pot.enabled);
   const hasNonWater = stages.some(
-    (s) => s.medium === "air" || s.medium === "ice",
+    (s) =>
+      s.medium === "air" ||
+      s.medium === "ice" ||
+      s.medium === "steam" ||
+      s.medium === "pressure",
   );
   const useRobin = potEnabled || hasNonWater;
   const boilTemp = altitude !== 0 ? boilingPoint(altitude) : 100;
@@ -615,37 +693,51 @@ export function solve(config: SolveConfig): SolveResult {
   const potEggs = potEnabled ? Math.max(1, Math.min(36, pot?.eggs ?? 1)) : 1;
   const potWaterL = potEnabled ? Math.max(0.2, pot?.waterLiters ?? 1.5) : 1.5;
   const potPanKg = potEnabled ? Math.max(0, pot?.panKg ?? 1.2) : 1.2;
-  const potPanCp =
-    potEnabled && pot?.panMaterial ? (PAN_CP[pot.panMaterial] ?? 500) : 500;
+  const potPanMaterial: PanMaterial =
+    potEnabled && pot?.panMaterial ? pot.panMaterial : "stainless";
+  const potPanCp = PAN_CP[potPanMaterial] ?? 500;
   const potHeaterW = potEnabled ? Math.max(0, pot?.heaterWatts ?? 1200) : 0;
   const coldWaterL = potEnabled
     ? Math.max(0.2, pot?.coldWaterLiters ?? 1.5)
     : 1.5;
   const refreshCold = potEnabled ? Boolean(pot?.refreshCold) : false;
   const circulated = potEnabled ? Boolean(pot?.circulated) : false;
+  const lidOn = potEnabled ? Boolean(pot?.lidOn ?? circulated) : false;
   const ambient = potEnabled ? (pot?.ambient ?? 20) : 20;
   const cHot = potWaterL * 4184 + potPanKg * potPanCp;
   const cCold = coldWaterL * 4184 + 240;
-  const uaHot = circulated ? 6 : 12;
   const uaCold = 6;
   let hotBathTemp: number | null = null;
   let hotTarget: number | null = null;
   let coldBathTemp: number | null = null;
-  const firstBath = Math.min(stages[0].temperature, boilTemp);
+  const firstStage = stages[0];
+  const firstBath =
+    firstStage.medium === "pressure" || firstStage.medium === "air"
+      ? firstStage.temperature
+      : firstStage.medium === "steam"
+        ? boilTemp
+        : firstStage.medium === "ice"
+          ? Math.max(0, firstStage.temperature)
+          : Math.min(firstStage.temperature, boilTemp);
   const previous = vector(mesh.count);
   record(firstBath);
   for (const stage of stages) {
     const end = time + stage.seconds;
     const isAir = stage.medium === "air";
     const isIce = stage.medium === "ice";
-    const target = isAir
+    const isSteam = stage.medium === "steam";
+    const isPressure = stage.medium === "pressure";
+    const isWater = !isAir && !isIce && !isSteam && !isPressure;
+    const target = isAir || isPressure
       ? stage.temperature
-      : isIce
-        ? Math.max(0, stage.temperature)
-        : Math.min(stage.temperature, boilTemp);
-    const isColdVessel = potEnabled && !isAir && !isIce && target <= 50;
+      : isSteam
+        ? boilTemp
+        : isIce
+          ? Math.max(0, stage.temperature)
+          : Math.min(stage.temperature, boilTemp);
+    const isColdVessel = potEnabled && isWater && target <= 50;
     let bath = target;
-    if (potEnabled && !isAir && !isIce) {
+    if (potEnabled && isWater) {
       if (isColdVessel) {
         if (coldBathTemp === null || refreshCold) coldBathTemp = target;
         bath = coldBathTemp;
@@ -670,14 +762,15 @@ export function solve(config: SolveConfig): SolveResult {
           for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
           shellAvg /= bLen;
           h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
-        } else if (isIce) h = 800;
+        } else if (isSteam || isPressure) h = 10000;
+        else if (isIce) h = 800;
         else if (!potEnabled) h = 50000;
         else if (isColdVessel) h = 400;
         else if (circulated) h = 1400;
         else h = potHeaterW > 0 && bath >= 85 ? 2000 : 800;
       }
       const qEgg = advance(dt, bath, h);
-      if (potEnabled && !isAir && !isIce) {
+      if (potEnabled && isWater) {
         if (isColdVessel && coldBathTemp !== null) {
           const lossCold = dt * uaCold * (coldBathTemp - ambient);
           coldBathTemp = Math.min(
@@ -686,8 +779,14 @@ export function solve(config: SolveConfig): SolveResult {
           );
           // Hot pot keeps heating/cooling while eggs sit in the cold bowl.
           if (hotBathTemp !== null && hotTarget !== null) {
-            const netHot =
-              dt * (potHeaterW - uaHot * (hotBathTemp - ambient));
+            const lossHot = potHeatLossWatts(
+              hotBathTemp,
+              ambient,
+              potWaterL,
+              potPanMaterial,
+              lidOn,
+            );
+            const netHot = dt * (potHeaterW - lossHot);
             hotBathTemp = Math.min(
               Math.min(hotTarget, boilTemp),
               hotBathTemp + netHot / cHot,
@@ -695,9 +794,14 @@ export function solve(config: SolveConfig): SolveResult {
           }
           bath = coldBathTemp;
         } else if (hotBathTemp !== null) {
-          const netHot =
-            dt * (potHeaterW - uaHot * (hotBathTemp - ambient)) -
-            potEggs * qEgg;
+          const lossHot = potHeatLossWatts(
+            hotBathTemp,
+            ambient,
+            potWaterL,
+            potPanMaterial,
+            lidOn,
+          );
+          const netHot = dt * (potHeaterW - lossHot) - potEggs * qEgg;
           hotBathTemp = Math.min(
             Math.min(target, boilTemp),
             hotBathTemp + netHot / cHot,
@@ -750,37 +854,90 @@ export function optimizeSchedule(spec: OptimizeSpec): OptimizeResult {
   const yt = yolkTargets[targetYolk] || yolkTargets.jammy;
   const at = albumenTargets[targetAlbumen] || albumenTargets.tender;
   const boil = boilingPoint(baseConfig.altitude || 0);
-  const candidates: { stageDefs: { temperature: number; minutes: number }[]; cycles: number }[] = [];
+  const boilR = Math.round(boil * 10) / 10;
+  interface Candidate {
+    stageDefs: { temperature: number; minutes: number; medium?: StageMedium }[];
+    cycles: number;
+    potPatch?: Partial<PotConfig>;
+    note?: string;
+  }
+  const candidates: Candidate[] = [];
   if (style === "periodic") {
-    const th = Math.round(boil * 10) / 10;
     for (const tc of [20, 30, 40]) {
       for (const hotMin of [1.5, 2, 2.5]) {
         for (const cycles of [6, 8, 10]) {
           candidates.push({
             stageDefs: [
-              { temperature: th, minutes: hotMin },
-              { temperature: tc, minutes: 2 },
+              { temperature: boilR, minutes: hotMin, medium: "water" },
+              { temperature: tc, minutes: 2, medium: "water" },
             ],
             cycles,
           });
         }
       }
     }
+  } else if (style === "offHeat") {
+    // Solve how much boiling water + off-heat covered steep time achieves the
+    // target texture for the configured egg batch.
+    const eggs = baseConfig.pot?.eggs ?? 5;
+    for (const waterLiters of [0.8, 1.2, 1.6, 2.2, 3.0, 4.0]) {
+      for (const minutes of [6, 8, 10, 12, 15, 18]) {
+        candidates.push({
+          stageDefs: [{ temperature: boilR, minutes, medium: "water" }],
+          cycles: 1,
+          potPatch: {
+            enabled: true,
+            eggs,
+            waterLiters,
+            heaterWatts: 0,
+            lidOn: true,
+            circulated: false,
+          },
+          note: `Boil ${waterLiters.toFixed(1)} L for ${eggs} egg${eggs > 1 ? "s" : ""}, cover & steep off heat for ${minutes} min.`,
+        });
+      }
+    }
+  } else if (style === "steam") {
+    for (const minutes of [4, 5, 6, 7, 8, 9, 10, 12, 14]) {
+      candidates.push({
+        stageDefs: [{ temperature: boilR, minutes, medium: "steam" }],
+        cycles: 1,
+        note: `Steam at ${boilR} °C for ${minutes} min.`,
+      });
+    }
+  } else if (style === "pressure") {
+    const pressures = [
+      { label: "Low (6 psi)", psi: 6 },
+      { label: "High (11.5 psi)", psi: 11.5 },
+      { label: "15 psi", psi: 15 },
+    ];
+    for (const p of pressures) {
+      const t = Math.round(steamTempFromGaugePsi(p.psi, baseConfig.altitude || 0) * 10) / 10;
+      for (const minutes of [2, 3, 4, 5, 6, 7, 8]) {
+        candidates.push({
+          stageDefs: [{ temperature: t, minutes, medium: "pressure" }],
+          cycles: 1,
+          note: `Pressure steam at ${p.label} (${t} °C) for ${minutes} min.`,
+        });
+      }
+    }
   } else if (targetAlbumen === "silky") {
     for (const temp of [63, 65, 67, 69]) {
       for (const minutes of [30, 45, 60, 75]) {
         candidates.push({
-          stageDefs: [{ temperature: Math.min(temp, boil), minutes }],
+          stageDefs: [
+            { temperature: Math.min(temp, boilR), minutes, medium: "water" },
+          ],
           cycles: 1,
         });
       }
     }
   } else {
-    for (const temp of [85, 92, boil]) {
-      const t = Math.round(Math.min(temp, boil) * 10) / 10;
+    for (const temp of [85, 92, boilR]) {
+      const t = Math.round(Math.min(temp, boilR) * 10) / 10;
       for (const minutes of [4.5, 5.5, 6.5, 7.5, 9, 11, 13]) {
         candidates.push({
-          stageDefs: [{ temperature: t, minutes }],
+          stageDefs: [{ temperature: t, minutes, medium: "water" }],
           cycles: 1,
         });
       }
@@ -792,11 +949,18 @@ export function optimizeSchedule(spec: OptimizeSpec): OptimizeResult {
     const stages: StageConfig[] = [];
     for (let c = 0; c < cand.cycles; c++) {
       for (const s of cand.stageDefs) {
-        stages.push({ temperature: s.temperature, seconds: s.minutes * 60 });
+        stages.push({
+          temperature: s.temperature,
+          seconds: s.minutes * 60,
+          medium: s.medium,
+        });
       }
     }
     const r = solve({
       ...baseConfig,
+      pot: cand.potPatch
+        ? { ...(baseConfig.pot ?? { enabled: true }), ...cand.potPatch }
+        : baseConfig.pot,
       stages,
       resolution: 12,
       step: 4,
