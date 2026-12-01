@@ -888,6 +888,66 @@ fieldset m3e-button {
   margin-top: 14px;
 }
 
+/* Setup pane subtle background animation while worker updates */
+.panel {
+  position: relative;
+}
+
+.panel.is-solving .card-body {
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(52, 96, 66, 0.055) 45%,
+    rgba(148, 89, 44, 0.045) 55%,
+    transparent 100%
+  );
+  background-size: 240% 240%;
+  animation: panel-solving-sheen 1.4s ease-in-out infinite;
+}
+
+@keyframes panel-solving-sheen {
+  0% {
+    background-position: 100% 0%;
+  }
+  100% {
+    background-position: 0% 100%;
+  }
+}
+
+/* Sources & references card */
+.sources-card {
+  margin-top: 28px;
+}
+
+.sources-list {
+  margin: 14px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 11px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sources-list li strong {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+.sources-list li a {
+  color: var(--md-sys-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sources-list .src-role {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.9;
+}
+
 /* Footer */
 footer {
   margin: 36px 0 40px;

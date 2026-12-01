@@ -347,30 +347,6 @@
                   </select></label
                 >
 
-                <m3e-button
-                  id="run"
-                  class="run-btn"
-                  variant="filled"
-                  size="medium"
-                  type="submit"
-                >
-                  Run simulation
-                  <svg
-                    slot="trailing-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 12h14" />
-                    <path d="m12 5 7 7-7 7" />
-                  </svg>
-                </m3e-button>
                 <output id="status" aria-live="polite"></output>
               </form>
             </m3e-card>
@@ -679,6 +655,80 @@
               </m3e-card>
             </div>
           </div>
+
+          <m3e-card variant="elevated" class="sources-card">
+            <div class="card-body">
+              <div class="head">
+                <h2>Sources &amp; references</h2>
+                <span class="sub">Peer-reviewed studies underlying the physics, kinetics &amp; texture models</span>
+              </div>
+              <ol class="sources-list">
+                <li>
+                  <strong>Di Lorenzo, E., Romano, F., Ciriaco, L., Iaccarino, N., Izzo, L., Randazzo, A., Musto, P., &amp; Di Maio, E. (2025).</strong>
+                  <a href="https://doi.org/10.1038/s44172-024-00334-w" target="_blank" rel="noopener">Periodic cooking of eggs</a>.
+                  <cite>Communications Engineering</cite> <strong>4</strong>, Article 5.
+                  <span class="src-role">Core 2D axisymmetric conduction–gelation model, Arrhenius gelation constants, experimental TPA hardness &amp; sensory benchmarks (Figures 1–2, Table 2 &amp; Table 4).</span>
+                </li>
+                <li>
+                  <strong>Abbasnezhad, B., Hamdami, N., Monteau, J.-Y., &amp; Vatankhah, H. (2016).</strong>
+                  <a href="https://doi.org/10.1002/fsn3.257" target="_blank" rel="noopener">Numerical modeling of heat transfer and pasteurizing value during thermal processing of intact egg</a>.
+                  <cite>Food Science &amp; Nutrition</cite> <strong>4</strong>(1), 42–49.
+                  <span class="src-role">Temperature-dependent thermal conductivity, density, and heat capacity polynomials for yolk &amp; albumen; <em>Salmonella</em> Enteritidis pasteurization kinetics (<em>D</em><sub>60</sub> = 0.17 min, <em>z</em> = 4.08 °C).</span>
+                </li>
+                <li>
+                  <strong>Denys, S., Pieters, J. G., &amp; Dewettinck, K. (2004).</strong>
+                  <a href="https://doi.org/10.1016/j.jfoodeng.2003.06.002" target="_blank" rel="noopener">Computational fluid dynamics analysis of combined conductive and convective heat transfer in model eggs</a>.
+                  <cite>Journal of Food Engineering</cite> <strong>63</strong>(3), 281–291; and
+                  <strong>Denys et al. (2005)</strong>,
+                  <a href="https://doi.org/10.1016/j.jfoodeng.2004.09.017" target="_blank" rel="noopener">Modeling natural convection during thermal pasteurization of intact eggs</a>,
+                  <cite>J. Food Eng.</cite> <strong>70</strong>(1), 115–125.
+                  <span class="src-role">Basis for the effective-conductivity (Nusselt-number) natural convection approximation in ungelled liquid albumen and yolk.</span>
+                </li>
+                <li>
+                  <strong>Weijers, M., Barneveld, P. A., Cohen Stuart, M. A., &amp; Visschers, R. W. (2003).</strong>
+                  <a href="https://doi.org/10.1110/ps.03242803" target="_blank" rel="noopener">Heat-induced denaturation and aggregation of ovalbumin at neutral pH described by irreversible first-order kinetics</a>.
+                  <cite>Protein Science</cite> <strong>12</strong>(12), 2693–2703.
+                  <span class="src-role">First-order Arrhenius denaturation kinetics for native ovalbumin driving firm, opaque egg-white gelation.</span>
+                </li>
+                <li>
+                  <strong>Donovan, J. W., Mapes, C. J., Davis, J. G., &amp; Garibaldi, J. A. (1975).</strong>
+                  <a href="https://doi.org/10.1002/jsfa.2740260109" target="_blank" rel="noopener">A differential scanning calorimetric study of the stability of egg white to heat denaturation</a>.
+                  <cite>Journal of the Science of Food and Agriculture</cite> <strong>26</strong>(1), 73–83.
+                  <span class="src-role">Thermal denaturation onset of apo-ovotransferrin (60–65 °C, silky/loose albumen) and heat stabilization of S-ovalbumin.</span>
+                </li>
+                <li>
+                  <strong>Huang, Q., Qiu, N., Ma, M. H., Jin, Y. G., Yang, H., Geng, F., &amp; Sun, S. H. (2012).</strong>
+                  <a href="https://doi.org/10.3382/ps.2011-01639" target="_blank" rel="noopener">Estimation of egg freshness using S-ovalbumin as an indicator</a>.
+                  <cite>Poultry Science</cite> <strong>91</strong>(3), 739–743.
+                  <span class="src-role">Age-dependent albumen pH rise and conversion of native ovalbumin to heat-resistant S-ovalbumin (<em>T</em><sub>d</sub> ≈ 84.5 °C).</span>
+                </li>
+                <li>
+                  <strong>Woodward, S. A., &amp; Cotterill, O. J. (1987).</strong>
+                  <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x" target="_blank" rel="noopener">Texture and microstructure of cooked whole egg yolks and heat-induced gels of fractionated egg yolk</a>.
+                  <cite>Journal of Food Science</cite> <strong>52</strong>(1), 63–67.
+                  <span class="src-role">High-temperature yolk LDL/granule hardening (&gt;75–85 °C) separating creamy/jammy yolks from firm, dry, crumbly yolks.</span>
+                </li>
+                <li>
+                  <strong>Tinkler, C. K., &amp; Soar, M. C. (1920).</strong>
+                  <a href="https://doi.org/10.1042/bj0140114" target="_blank" rel="noopener">The formation of ferrous sulphide in eggs during cooking</a>.
+                  <cite>Biochemical Journal</cite> <strong>14</strong>(2), 114–119.
+                  <span class="src-role">Mechanism and thermal threshold for FeS green-ring formation at the yolk–albumen interface.</span>
+                </li>
+                <li>
+                  <strong>Narushin, V. G., Romanov, M. N., &amp; Griffin, D. K. (2021).</strong>
+                  <a href="https://doi.org/10.1111/nyas.14680" target="_blank" rel="noopener">Egg and math: introducing a universal formula for egg shape</a>.
+                  <cite>Annals of the New York Academy of Sciences</cite> <strong>1505</strong>(1), 169–177.
+                  <span class="src-role">Asymmetric ovoid contour used for the full-meridian realistic egg geometry.</span>
+                </li>
+                <li>
+                  <strong>Churchill, S. W., &amp; Chu, H. H. S. (1975).</strong>
+                  <a href="https://doi.org/10.1016/0017-9310(75)90222-7" target="_blank" rel="noopener">Correlating equations for laminar and turbulent free convection from a horizontal cylinder</a>.
+                  <cite>International Journal of Heat and Mass Transfer</cite> <strong>18</strong>(9), 1049–1053.
+                  <span class="src-role">Natural-convection heat transfer correlation used for still-air carryover cooling and vessel exterior heat loss.</span>
+                </li>
+              </ol>
+            </div>
+          </m3e-card>
 
           <footer>
             <span

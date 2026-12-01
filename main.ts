@@ -721,6 +721,10 @@ function updateLegend() {
   el("legend").innerHTML = items.join("");
 }
 
+function setSolving(active: boolean) {
+  el("settings").closest(".panel")?.classList.toggle("is-solving", active);
+}
+
 function run() {
   const s = readState();
   const stages: Stage[] = [];
@@ -740,6 +744,7 @@ function run() {
     });
   }
   if (2 * s.yolk >= Math.min(s.width, s.length)) {
+    setSolving(false);
     el("status").textContent =
       "The yolk diameter must fit inside both egg dimensions.";
     return;
@@ -748,6 +753,7 @@ function run() {
     stages.reduce((acc, v) => acc + v.seconds, 0) > 14400 ||
     stages.length > 200
   ) {
+    setSolving(false);
     el("status").textContent =
       "Use up to 4 hours and 200 stages per simulation.";
     return;
@@ -757,8 +763,10 @@ function run() {
   worker = new Worker(new URL("./solver.ts", import.meta.url), {
     type: "module",
   });
-  el("status").textContent = "Solving heat transfer and gelation…";
+  setSolving(true);
+  el("status").textContent = "Updating simulation…";
   worker.onmessage = ({ data }) => {
+    setSolving(false);
     if (data.error) {
       el("status").textContent = data.error;
       return;
@@ -773,6 +781,7 @@ function run() {
     draw();
   };
   worker.onerror = () => {
+    setSolving(false);
     el("status").textContent =
       "Solver could not start. Reload the page and try again.";
   };
@@ -931,9 +940,37 @@ function renderEggToCanvas(
     const airY = cy - r.airCellZ * scale;
     const s = r.airCellZ / (r.length / 2);
     const halfW = rx * Math.sqrt(Math.max(0, 1 - s * s)) * (1 - 0.13 * s);
+    // Visually shade and hatch the blunt-end air pocket inside the ovoid contour.
     ctx.save();
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "#ffffff88";
+    ctx.beginPath();
+    for (let k = 0; k <= 120; k++) {
+      const a = (k / 120) * Math.PI * 2;
+      const sa = Math.sin(a);
+      const px = cx + rx * Math.cos(a) * (1 - 0.13 * sa);
+      const py = cy - rz * sa;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.clip();
+    ctx.beginPath();
+    ctx.rect(cx - rx - 4, airY, 2 * rx + 8, cy + rz - airY + 4);
+    ctx.clip();
+    ctx.fillStyle = "rgba(250, 246, 238, 0.34)";
+    ctx.fillRect(cx - rx - 4, airY, 2 * rx + 8, cy + rz - airY + 4);
+    ctx.strokeStyle = "rgba(255, 250, 235, 0.38)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let dx = -rx * 2; dx <= rx * 2; dx += 6) {
+      ctx.moveTo(cx + dx, airY);
+      ctx.lineTo(cx + dx - 18, cy + rz + 4);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = "#fff7ccee";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(cx - halfW, airY);
     ctx.lineTo(cx + halfW, airY);
@@ -967,6 +1004,10 @@ function renderEggToCanvas(
     };
     label(cx - rx * 0.22, yolkCy + rz * 0.12, -1, "Yolk");
     label(cx + rx * 0.5, cy - rz * 0.52, 1, "Albumen");
+    if (r.fullMeridian && r.airCellZ > -r.length / 2) {
+      const airMidY = (cy - r.airCellZ * scale + (cy + rz)) * 0.5;
+      label(cx + rx * 0.24, airMidY, 1, "Air cell");
+    }
   }
   return { cx, cy, scale, low, high };
 }
