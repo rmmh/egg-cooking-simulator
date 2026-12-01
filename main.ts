@@ -74,6 +74,11 @@ const regimes: [number, number][][] = [
   ],
 ];
 
+const PLAY_ICON =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.1-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z"/></svg>';
+const PAUSE_ICON =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.5" height="15" rx="1.5"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5"/></svg>';
+
 let units: UnitSystem = "metric";
 let exposure: number[][] = [];
 let result: Result,
@@ -431,14 +436,15 @@ el("share-btn").onclick = async () => {
   const hash = encodeRecipe(readState());
   history.replaceState(null, "", hash);
   const url = location.href;
+  const label = el("share-btn").querySelector("span") ?? el("share-btn");
   try {
     await navigator.clipboard.writeText(url);
-    el("share-btn").textContent = "Copied!";
+    label.textContent = "Copied!";
   } catch {
-    el("share-btn").textContent = "URL updated";
+    label.textContent = "Updated";
   }
   setTimeout(() => {
-    el("share-btn").textContent = "Share link";
+    label.textContent = "Share";
   }, 1800);
 };
 
@@ -502,7 +508,7 @@ el("opt-run").onclick = () => {
 function stop() {
   clearInterval(timer);
   timer = 0;
-  el("play").textContent = "▶";
+  el("play").innerHTML = PLAY_ICON;
   el("play").setAttribute("aria-label", "Play simulation");
 }
 
@@ -739,11 +745,11 @@ function chart() {
   const end = Math.max(times.at(-1)!, pinned ? pinned.times.at(-1)! : 0);
   const x = (t: number) => 47 + (t / end) * (w - 65),
     y = (n: number) => h - 34 - ((n - rawMin) / (rawMax - rawMin || 1)) * (h - 50);
-  ctx.font = "10px monospace";
-  ctx.fillStyle = "#606c62";
+  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.fillStyle = "#666f64";
   for (let i = 0; i <= 4; i++) {
     const val = rawMin + ((rawMax - rawMin) * i) / 4;
-    ctx.strokeStyle = "#e3e5da";
+    ctx.strokeStyle = "#ebe5da";
     ctx.beginPath();
     ctx.moveTo(47, y(val));
     ctx.lineTo(w - 18, y(val));
@@ -899,10 +905,10 @@ function draw() {
   const safetyEl = el("safety-status");
   if (centerLog >= 5) {
     safetyEl.textContent = "Pasteurized (≥ 5-log)";
-    safetyEl.className = "safe";
+    safetyEl.className = "safety-pill safe";
   } else {
     safetyEl.textContent = "Below 5-log target";
-    safetyEl.className = "caution";
+    safetyEl.className = "safety-pill caution";
   }
   const pinDelta = el("pin-delta");
   if (pinned) {
@@ -966,7 +972,7 @@ el("play").onclick = () => {
     return;
   }
   if (frame === result.times.length - 1) frame = 0;
-  el("play").textContent = "Ⅱ";
+  el("play").innerHTML = PAUSE_ICON;
   el("play").setAttribute("aria-label", "Pause simulation");
   timer = window.setInterval(() => {
     draw();
@@ -978,6 +984,7 @@ select("field").onchange = draw;
 select("quantity").onchange = draw;
 window.addEventListener("resize", draw);
 
+el("play").innerHTML = PLAY_ICON;
 // Initialize from URL hash if present, otherwise default paper Periodic preset.
 const fromHash = decodeRecipe(location.hash);
 if (fromHash) {

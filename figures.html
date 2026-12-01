@@ -3,28 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Paper figures · Egg cooking simulator</title>
+    <meta name="theme-color" content="#fbf8f3" />
+    <title>Paper figures · Ovum Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./figures.css" />
   </head>
   <body>
-    <main>
-      <nav>
-        <a href="./">← Simulator</a
-        ><a
+    <header class="top-bar">
+      <div class="header-inner">
+        <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
+        <nav aria-label="Primary">
+          <a href="./">Simulator</a>
+          <a class="active" href="./figures.html">Paper figures</a>
+        </nav>
+        <a
           id="paper"
+          class="source"
           href="https://www.nature.com/articles/s44172-024-00334-w"
           target="_blank"
           rel="noopener"
-          >Read the paper ↗</a
+          >Paper ↗</a
         >
-      </nav>
-      <header>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
         <h1>Paper figures</h1>
         <p>
           Recalculate the temperature and gelation histories for the four
-          published cooking schedules.
+          published cooking schedules in Di Lorenzo et al. (2025).
         </p>
-      </header>
+      </div>
       <div id="sheets"></div>
       <section class="checks">
         <h2>Comparison with the paper</h2>
@@ -47,7 +61,7 @@
             <tbody id="benchmarks"></tbody>
           </table>
         </div>
-        <p>
+        <p class="note">
           Figure 2e shows a plateau near 333 K. The sous vide run uses the 65 °C
           bath specified in Methods (338.15 K). Figures 3–6 report laboratory
           measurements of composition and texture.

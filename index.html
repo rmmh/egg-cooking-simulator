@@ -3,17 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#faf9f5" />
+    <meta name="theme-color" content="#fbf8f3" />
     <title>Ovum Lab · Egg cooking simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <header>
+    <header class="top-bar">
       <div class="header-inner">
         <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
-        <nav>
-          <a class="active" href="./">Simulator</a
-          ><a href="./figures.html">Paper figures</a>
+        <nav aria-label="Primary">
+          <a class="active" href="./">Simulator</a>
+          <a href="./figures.html">Paper figures</a>
         </nav>
         <div class="header-actions">
           <div class="unit-toggle" role="group" aria-label="Unit system">
@@ -22,33 +28,50 @@
             </button>
             <button type="button" id="unit-imperial">Imperial</button>
           </div>
-          <button type="button" id="share-btn" class="share-btn">
-            Share link
+          <button type="button" id="share-btn" class="tonal-btn">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            <span>Share</span>
           </button>
           <a
             class="source"
             href="https://www.nature.com/articles/s44172-024-00334-w"
             target="_blank"
             rel="noopener"
-            >Research paper ↗</a
+            >Paper ↗</a
           >
         </div>
       </div>
     </header>
+
     <main>
       <div class="intro">
         <h1>Egg cooking simulator</h1>
         <p>
-          Explore how heat moves through an egg and changes its yolk and
-          albumen.
+          Finite-element heat transfer, protein denaturation, and texture
+          prediction for periodic, sous vide, and traditional cooking.
         </p>
       </div>
+
       <div class="workspace">
-        <form id="settings" class="panel">
+        <form id="settings" class="panel setup-sheet">
           <div class="head">
-            <h2>Cooking setup</h2>
-            <span aria-hidden="true">☷</span>
+            <h2>Setup</h2>
+            <span class="pill-tag">FEM · 2D Axisymmetric</span>
           </div>
+
           <label
             >Cooking regime<select id="regime">
               <option>Periodic cooking</option>
@@ -59,118 +82,163 @@
               <option>Custom sequence</option>
             </select></label
           >
+
           <div class="group">
             <h3>Bath schedule</h3>
             <div id="stages"></div>
-            <button id="add" type="button" hidden>+ Add stage</button
-            ><label
-              >Cycles<input
-                id="cycles"
-                type="number"
-                min="1"
-                max="50"
-                required
-                value="8"
-            /></label>
-            <label class="preset-row"
-              >Post-cook cooldown<select id="cooldown">
-                <option value="none">None (stop immediately)</option>
-                <option value="air5">Air cool · 5 min (carryover rest)</option>
-                <option value="air10">Air cool · 10 min (carryover rest)</option>
-                <option value="ice3">Ice bath · 3 min (0 °C / 32 °F)</option>
-                <option value="ice5">Ice bath · 5 min (0 °C / 32 °F)</option>
-              </select></label
-            >
-          </div>
-          <details>
-            <summary>Find a schedule</summary>
-            <div class="optimizer-grid">
-              <label
-                >Target yolk<select id="opt-yolk">
-                  <option value="runny">Runny core</option>
-                  <option value="creamy">Creamy &amp; spreadable</option>
-                  <option value="jammy" selected>Creamy &amp; jammy</option>
-                  <option value="fudgy">Fudgy</option>
-                  <option value="hard">Firm &amp; crumbly</option>
-                </select></label
-              >
-              <label
-                >Target albumen<select id="opt-albumen">
-                  <option value="silky">Silky &amp; loose</option>
-                  <option value="tender" selected>Tender &amp; set</option>
-                  <option value="firm">Firm &amp; set</option>
-                </select></label
-              >
-              <label
-                >Method<select id="opt-style">
-                  <option value="periodic">Periodic (2 baths)</option>
-                  <option value="single">Single bath</option>
-                </select></label
-              >
-            </div>
-            <button id="opt-run" type="button" class="secondary-btn">
-              Find optimal schedule
+            <button id="add" type="button" class="tonal-btn small-btn" hidden>
+              + Add stage
             </button>
-          </details>
-          <details>
-            <summary>Egg properties</summary>
-            <label class="preset-row"
-              >Size preset<select id="egg-preset">
-                <option value="paper">Paper (95 g · 50×70 mm)</option>
-                <option value="small">Small (45 g · 40×53 mm)</option>
-                <option value="medium">Medium (55 g · 42×56 mm)</option>
-                <option value="large">Large (60 g · 44×58 mm)</option>
-                <option value="xl">XL (70 g · 46×62 mm)</option>
-              </select></label
-            >
-            <div class="temp-chips">
-              <button type="button" id="temp-fridge">Fridge</button>
-              <button type="button" id="temp-room">Room temp</button>
+            <div class="schedule-meta">
+              <label
+                >Cycles<input
+                  id="cycles"
+                  type="number"
+                  min="1"
+                  max="50"
+                  required
+                  value="8"
+              /></label>
+              <label
+                >Cooldown<select id="cooldown">
+                  <option value="none">None</option>
+                  <option value="air5">Air cool · 5 min</option>
+                  <option value="air10">Air cool · 10 min</option>
+                  <option value="ice3">Ice bath · 3 min</option>
+                  <option value="ice5">Ice bath · 5 min</option>
+                </select></label
+              >
             </div>
-            <div id="geometry"></div>
+          </div>
+
+          <details class="m3-accordion">
+            <summary>Find a schedule</summary>
+            <div class="accordion-body">
+              <div class="optimizer-grid">
+                <label
+                  >Target yolk<select id="opt-yolk">
+                    <option value="runny">Runny core</option>
+                    <option value="creamy">Creamy &amp; spreadable</option>
+                    <option value="jammy" selected>Creamy &amp; jammy</option>
+                    <option value="fudgy">Fudgy</option>
+                    <option value="hard">Firm &amp; crumbly</option>
+                  </select></label
+                >
+                <label
+                  >Target albumen<select id="opt-albumen">
+                    <option value="silky">Silky &amp; loose</option>
+                    <option value="tender" selected>Tender &amp; set</option>
+                    <option value="firm">Firm &amp; set</option>
+                  </select></label
+                >
+                <label
+                  >Method<select id="opt-style">
+                    <option value="periodic">Periodic (2 baths)</option>
+                    <option value="single">Single bath</option>
+                  </select></label
+                >
+              </div>
+              <button id="opt-run" type="button" class="tonal-btn full-btn">
+                Find optimal schedule
+              </button>
+            </div>
           </details>
-          <details>
+
+          <details class="m3-accordion">
+            <summary>Egg properties</summary>
+            <div class="accordion-body">
+              <label
+                >Size preset<select id="egg-preset">
+                  <option value="paper">Paper (95 g · 50×70 mm)</option>
+                  <option value="small">Small (45 g · 40×53 mm)</option>
+                  <option value="medium">Medium (55 g · 42×56 mm)</option>
+                  <option value="large">Large (60 g · 44×58 mm)</option>
+                  <option value="xl">XL (70 g · 46×62 mm)</option>
+                </select></label
+              >
+              <div class="temp-chips">
+                <button type="button" id="temp-fridge">Fridge</button>
+                <button type="button" id="temp-room">Room temp</button>
+              </div>
+              <div id="geometry"></div>
+            </div>
+          </details>
+
+          <details class="m3-accordion">
             <summary>Pot, sous vide &amp; altitude</summary>
-            <label class="check-row"
-              ><input type="checkbox" id="pot-enabled" /> Model finite bath
-              &amp; batch heat drop</label
-            >
-            <label class="preset-row" id="vessel-preset-row"
-              >Vessel / heater preset<select id="vessel-preset">
-                <option value="stovetop">Stovetop saucepan (1.5 L · 1200 W)</option>
-                <option value="dutchOven">Cast-iron Dutch oven (3 L · 1200 W)</option>
-                <option value="offHeat">Off-heat passive pot (1.5 L · 0 W)</option>
-                <option value="svNano">Sous vide · 750 W circulator (4 L)</option>
-                <option value="svPro">Sous vide · 1100 W circulator (6 L)</option>
-                <option value="svCommercial">Sous vide · 1500 W bath (10 L)</option>
-              </select></label
-            >
-            <div id="pot-fields"></div>
-            <label class="check-row" id="circulated-row"
-              ><input type="checkbox" id="pot-circulated" /> Circulated /
-              lidded sous vide bath</label
-            >
-            <label class="check-row" id="refresh-cold-row"
-              ><input type="checkbox" id="pot-refresh-cold" /> Refresh cold bowl
-              each cycle</label
-            >
-            <div id="altitude-field"></div>
-            <p class="boil-note" id="boil-readout"></p>
-            <p class="boil-note" id="recovery-readout" hidden></p>
+            <div class="accordion-body">
+              <label class="check-row"
+                ><input type="checkbox" id="pot-enabled" /> Model finite bath
+                &amp; batch heat drop</label
+              >
+              <label class="preset-row" id="vessel-preset-row"
+                >Vessel / heater preset<select id="vessel-preset">
+                  <option value="stovetop">
+                    Stovetop saucepan (1.5 L · 1200 W)
+                  </option>
+                  <option value="dutchOven">
+                    Cast-iron Dutch oven (3 L · 1200 W)
+                  </option>
+                  <option value="offHeat">
+                    Off-heat passive pot (1.5 L · 0 W)
+                  </option>
+                  <option value="svNano">
+                    Sous vide · 750 W circulator (4 L)
+                  </option>
+                  <option value="svPro">
+                    Sous vide · 1100 W circulator (6 L)
+                  </option>
+                  <option value="svCommercial">
+                    Sous vide · 1500 W bath (10 L)
+                  </option>
+                </select></label
+              >
+              <div id="pot-fields"></div>
+              <label class="check-row" id="circulated-row"
+                ><input type="checkbox" id="pot-circulated" /> Circulated /
+                lidded sous vide bath</label
+              >
+              <label class="check-row" id="refresh-cold-row"
+                ><input type="checkbox" id="pot-refresh-cold" /> Refresh cold
+                bowl each cycle</label
+              >
+              <div id="altitude-field"></div>
+              <p class="boil-note" id="boil-readout"></p>
+              <p class="boil-note" id="recovery-readout" hidden></p>
+            </div>
           </details>
+
           <label class="scale"
             >Thermal-property convention<select id="scale">
               <option value="kelvin">Paper figure reconstruction (K)</option>
               <option value="celsius">Source correlations (°C)</option>
             </select></label
           >
-          <button class="run" id="run">Run simulation <b>→</b></button
-          ><output id="status" aria-live="polite"></output>
+
+          <button class="run" id="run">
+            <span>Run simulation</span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </button>
+          <output id="status" aria-live="polite"></output>
         </form>
+
         <div class="right">
           <section class="panel viewer">
             <div class="head">
-              <h2>Egg cross-section</h2>
+              <h2>Cross-section</h2>
               <select id="field" aria-label="Cross-section field">
                 <option value="temperature">Temperature</option>
                 <option value="degree">Cooking degree</option>
@@ -189,163 +257,121 @@
               </div>
             </div>
             <div class="transport">
-              <button id="play" aria-label="Play simulation">▶</button
-              ><input
+              <button id="play" aria-label="Play simulation"></button>
+              <input
                 type="range"
                 id="time"
                 min="0"
                 max="1"
                 value="1"
                 aria-label="Simulation time"
-              /><output id="clock">—</output>
+              />
+              <output id="clock">—</output>
             </div>
             <div class="metrics">
-              <div>Yolk center<strong id="center">—</strong></div>
-              <div>Mid-albumen<strong id="white">—</strong></div>
-              <div>Bath temperature<strong id="bath">—</strong></div>
+              <div class="metric-tile">
+                <span>Yolk center</span><strong id="center">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span>Mid-albumen</span><strong id="white">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span>Bath</span><strong id="bath">—</strong>
+              </div>
             </div>
           </section>
-          <section class="panel gelation">
-            <div class="head"><h2>Yolk and albumen gelation</h2></div>
-            <p>
-              Mean cooking degree at the selected time, weighted by volume. Each
-              region has its own protein gelation kinetics. The scale runs from
-              raw (0%) to the model’s fully gelled state (100%).
-            </p>
-            <div class="phase">
-              <label for="yolk-bar">Yolk</label
-              ><progress id="yolk-bar" max="1" value="0"></progress
-              ><output id="yolk-mean">—</output>
-            </div>
-            <div class="phase">
-              <label for="albumen-bar">Albumen</label
-              ><progress id="albumen-bar" max="1" value="0"></progress
-              ><output id="albumen-mean">—</output>
-            </div>
-          </section>
+
           <section class="panel gelation texture">
-            <div class="head"><h2>Predicted texture</h2></div>
-            <p>
-              Estimated yolk and albumen texture at the selected frame, driven
-              by albumen protein denaturation (ovotransferrin and ovalbumin),
-              yolk gelation uniformity, and high-temperature yolk hardening.
-            </p>
+            <div class="head">
+              <h2>Predicted texture &amp; gelation</h2>
+              <strong id="safety-status" class="safety-pill">—</strong>
+            </div>
+
             <div class="texture-grid">
-              <div class="texture-card">
+              <div class="texture-card yolk-card">
                 <span class="texture-phase">Yolk</span>
                 <strong id="yolk-texture">—</strong>
                 <div class="texture-meta">
-                  <span id="yolk-closest">—</span>
-                  <span id="yolk-hardness">—</span>
+                  <span class="meta-chip" id="yolk-closest">—</span>
+                  <span class="meta-chip" id="yolk-hardness">—</span>
                 </div>
                 <p id="yolk-detail"></p>
               </div>
-              <div class="texture-card">
+              <div class="texture-card albumen-card">
                 <span class="texture-phase">Albumen</span>
                 <strong id="albumen-texture">—</strong>
                 <div class="texture-meta">
-                  <span id="albumen-closest">—</span>
-                  <span id="albumen-hardness">—</span>
+                  <span class="meta-chip" id="albumen-closest">—</span>
+                  <span class="meta-chip" id="albumen-hardness">—</span>
                 </div>
                 <p id="albumen-detail"></p>
               </div>
             </div>
-            <div class="protein-bars">
+
+            <div class="progress-grid">
               <div class="phase">
-                <label for="ovt-bar">Ovotransferrin</label
-                ><progress id="ovt-bar" max="1" value="0"></progress
-                ><output id="ovt-mean">—</output>
+                <label for="yolk-bar">Yolk gelation</label>
+                <progress id="yolk-bar" max="1" value="0"></progress>
+                <output id="yolk-mean">—</output>
               </div>
               <div class="phase">
-                <label for="oval-bar">Ovalbumin</label
-                ><progress id="oval-bar" max="1" value="0"></progress
-                ><output id="oval-mean">—</output>
+                <label for="albumen-bar">Albumen gelation</label>
+                <progress id="albumen-bar" max="1" value="0"></progress>
+                <output id="albumen-mean">—</output>
               </div>
               <div class="phase">
-                <label for="yolk-hard-bar">Yolk hardening</label
-                ><progress id="yolk-hard-bar" max="1" value="0"></progress
-                ><output id="yolk-hard-mean">—</output>
+                <label for="ovt-bar">Ovotransferrin</label>
+                <progress id="ovt-bar" max="1" value="0"></progress>
+                <output id="ovt-mean">—</output>
+              </div>
+              <div class="phase">
+                <label for="oval-bar">Ovalbumin</label>
+                <progress id="oval-bar" max="1" value="0"></progress>
+                <output id="oval-mean">—</output>
+              </div>
+              <div class="phase">
+                <label for="yolk-hard-bar">Yolk hardening</label>
+                <progress id="yolk-hard-bar" max="1" value="0"></progress>
+                <output id="yolk-hard-mean">—</output>
               </div>
             </div>
-            <div class="safety-row">
-              <div>
-                <span class="texture-phase">Food safety (Salmonella)</span>
-                <strong id="safety-status">—</strong>
-              </div>
+
+            <div class="safety-strip">
+              <span class="strip-label">Salmonella reduction</span>
               <div class="safety-metrics">
-                <span>Yolk center <strong id="salm-center">—</strong></span>
-                <span>Yolk surface <strong id="salm-surface">—</strong></span>
+                <span>Center <strong id="salm-center">—</strong></span>
+                <span>Surface <strong id="salm-surface">—</strong></span>
               </div>
             </div>
+
             <p id="pin-delta" class="pin-delta" hidden></p>
             <p id="texture-scale-note" class="scale-note" hidden></p>
-            <details>
-              <summary>How is texture estimated?</summary>
-              <p>
-                Albumen firmness follows two-stage Arrhenius denaturation:
-                ovotransferrin (~62.5 °C onset) creates a loose, silky gel
-                typical of sous vide and onsen eggs, while ovalbumin (~80 °C
-                onset, Weijers et al. 2003) forms the firm opaque network. Yolk
-                texture combines core vs. mean gelation with an LDL/granule
-                hardening model (~80 °C onset, Woodward &amp; Cotterill 1987) to
-                distinguish creamy (~65 °C) from dry, crumbly (&gt;80 °C) yolks.
-                Hardness values (N) are empirical estimates anchored to Table 2
-                (TPA) of Di Lorenzo et al. (2025).
-              </p>
+
+            <details class="m3-accordion subtle-accordion">
+              <summary>How texture &amp; food safety are modeled</summary>
+              <div class="accordion-body">
+                <p>
+                  Albumen firmness follows two-stage Arrhenius denaturation:
+                  ovotransferrin (~62.5 °C onset) creates a loose, silky gel
+                  typical of sous vide and onsen eggs, while ovalbumin (~80 °C
+                  onset, Weijers et al. 2003) forms the firm opaque network.
+                  Yolk texture combines core vs. mean gelation with an
+                  LDL/granule hardening model (~80 °C onset, Woodward &amp;
+                  Cotterill 1987). Hardness values are empirical estimates
+                  anchored to Table 2 (TPA) of Di Lorenzo et al. (2025).
+                  Pasteurization integrates <em>Salmonella</em> Enteritidis
+                  lethality (D<sub>60</sub> = 10.2 s, z = 4.08 °C; Abbasnezhad
+                  et al. 2016) against the 5-log target.
+                </p>
+              </div>
             </details>
           </section>
-          <section class="panel gelation">
-            <div class="head"><h2>Yolk heat exposure</h2></div>
-            <p>
-              Compare time spent above a reference temperature through the
-              selected frame. Change the threshold to explore different
-              schedules, including cooling.
-            </p>
-            <label
-              >Reference temperature (°C)<select id="exposure-limit">
-                <option>70</option>
-                <option>75</option>
-                <option selected>80</option>
-                <option>85</option>
-                <option>90</option>
-                <option>95</option>
-              </select></label
-            >
-            <div class="exposure">
-              <span>Yolk center <strong id="core-exposure">—</strong></span
-              ><span
-                >Yolk surface (equator)
-                <strong id="interface-exposure">—</strong></span
-              >
-            </div>
-            <details>
-              <summary>How does this relate to overcooking?</summary>
-              <p>
-                Experiments found increasing yolk hardness with hotter, longer
-                heating. The green ring forms where hydrogen sulfide from the
-                white meets iron in the yolk. Rapid cooling limits further
-                discoloration. Add a cool bath to a custom sequence to include
-                heat retained after boiling.
-              </p>
-              <p>
-                The threshold is a comparison setting. Predicting water loss or
-                ring thickness would require separate moisture and chemical
-                models.
-                <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x"
-                  >Yolk texture study</a
-                >
-                ·
-                <a href="https://doi.org/10.1042/bj0140114"
-                  >Green ring experiments</a
-                >
-              </p>
-            </details>
-          </section>
+
           <section class="panel history">
             <div class="head">
               <h2>Probe histories</h2>
               <div class="head-controls">
-                <button type="button" id="pin-btn" class="pin-btn">
+                <button type="button" id="pin-btn" class="tonal-btn small-btn">
                   Pin baseline
                 </button>
                 <select id="quantity" aria-label="History quantity">
@@ -355,24 +381,74 @@
                 </select>
               </div>
             </div>
-            <canvas
-              id="plot"
-              width="800"
-              height="215"
-              aria-label="Time histories of equatorial probes"
-            ></canvas>
+            <div class="plot-wrap">
+              <canvas
+                id="plot"
+                width="800"
+                height="215"
+                aria-label="Time histories of equatorial probes"
+              ></canvas>
+            </div>
             <div id="legend"></div>
+          </section>
+
+          <section class="panel gelation exposure-card">
+            <div class="head">
+              <h2>Yolk heat exposure</h2>
+              <label class="inline-select"
+                >Reference temperature (°C)<select id="exposure-limit">
+                  <option>70</option>
+                  <option>75</option>
+                  <option selected>80</option>
+                  <option>85</option>
+                  <option>90</option>
+                  <option>95</option>
+                </select></label
+              >
+            </div>
+            <div class="exposure">
+              <div class="metric-tile">
+                <span>Yolk center above threshold</span>
+                <strong id="core-exposure">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span>Yolk surface (equator)</span>
+                <strong id="interface-exposure">—</strong>
+              </div>
+            </div>
+            <details class="m3-accordion subtle-accordion">
+              <summary>Overcooking &amp; green-ring context</summary>
+              <div class="accordion-body">
+                <p>
+                  Extended high-temperature exposure increases yolk hardness and
+                  drives ferrous sulfide (green ring) formation where albumen
+                  hydrogen sulfide meets yolk iron. Rapid ice-bath cooling
+                  limits carryover heat retained after boiling.
+                  <a href="https://doi.org/10.1111/j.1365-2621.1987.tb13973.x"
+                    >Yolk texture study</a
+                  >
+                  ·
+                  <a href="https://doi.org/10.1042/bj0140114"
+                    >Green ring experiments</a
+                  >
+                </p>
+              </div>
+            </details>
           </section>
         </div>
       </div>
+
       <footer>
         <span
           >Di Lorenzo, E. et al.
           <a href="https://www.nature.com/articles/s44172-024-00334-w"
             >Periodic cooking of eggs</a
           >. <cite>Communications Engineering</cite> <strong>4</strong>, Article
-          5 (2025). DOI 10.1038/s44172-024-00334-w.</span
-        ><a href="./figures.html">Compare paper figures →</a>
+          5 (2025).</span
+        >
+        <a class="footer-link" href="./figures.html"
+          >Compare paper figures →</a
+        >
       </footer>
     </main>
     <script type="module" src="./main.ts"></script>
