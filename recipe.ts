@@ -7,8 +7,24 @@ export type PanMaterial =
   | "enamel"
   | "polycarbonate";
 
-export type StageMedium = "water" | "air" | "ice" | "steam" | "pressure";
-export type CooldownMode = "none" | "air5" | "air10" | "ice3" | "ice5";
+export type StageMedium =
+  | "water"
+  | "air"
+  | "ice"
+  | "steam"
+  | "pressure"
+  | "coldStart"
+  | "airFryer"
+  | "tap"
+  | "pressureRelease";
+export type CooldownMode =
+  | "none"
+  | "air5"
+  | "air10"
+  | "ice3"
+  | "ice5"
+  | "tap3"
+  | "tap5";
 
 export interface StageDef {
   temperature: number; // °C
@@ -27,6 +43,7 @@ export interface PotSettings {
   refreshCold: boolean;
   circulated: boolean;
   lidOn: boolean;
+  insulated: boolean;
 }
 
 export interface RecipeState {
@@ -55,6 +72,7 @@ export const DEFAULT_POT: PotSettings = {
   refreshCold: false,
   circulated: false,
   lidOn: false,
+  insulated: false,
 };
 
 export const VESSEL_PRESETS: {
@@ -121,6 +139,19 @@ export const VESSEL_PRESETS: {
     },
   },
   {
+    id: "thermos",
+    label: "Insulated thermos / cooler (1 L · 0 W)",
+    patch: {
+      waterLiters: 1.0,
+      panMaterial: "stainless",
+      panKg: 0.4,
+      heaterWatts: 0,
+      circulated: false,
+      lidOn: true,
+      insulated: true,
+    },
+  },
+  {
     id: "svCommercial",
     label: "Sous vide · 1500 W bath (10 L)",
     patch: {
@@ -130,40 +161,104 @@ export const VESSEL_PRESETS: {
       heaterWatts: 1500,
       circulated: true,
       lidOn: true,
+      insulated: false,
     },
   },
 ];
 
 export const DEFAULT_REGIMES: {
+  name: string;
   stages: StageDef[];
   cycles: number;
   potPatch?: Partial<PotSettings>;
 }[] = [
   {
+    name: "Periodic cooking",
     stages: [
       { temperature: 100, minutes: 2, medium: "water" },
       { temperature: 30, minutes: 2, medium: "water" },
     ],
     cycles: 8,
   },
-  { stages: [{ temperature: 100, minutes: 12, medium: "water" }], cycles: 1 },
-  { stages: [{ temperature: 100, minutes: 6, medium: "water" }], cycles: 1 },
-  { stages: [{ temperature: 65, minutes: 60, medium: "water" }], cycles: 1 },
-  { stages: [{ temperature: 100, minutes: 8, medium: "steam" }], cycles: 1 },
   {
+    name: "Hard-boiled",
+    stages: [{ temperature: 100, minutes: 12, medium: "water" }],
+    cycles: 1,
+  },
+  {
+    name: "Soft-boiled",
+    stages: [{ temperature: 100, minutes: 6, medium: "water" }],
+    cycles: 1,
+  },
+  {
+    name: "Sous vide",
+    stages: [{ temperature: 65, minutes: 60, medium: "water" }],
+    cycles: 1,
+  },
+  {
+    name: "Steamed",
+    stages: [{ temperature: 100, minutes: 8, medium: "steam" }],
+    cycles: 1,
+  },
+  {
+    name: "Pressure (5-5-5)",
     stages: [
       { temperature: 117, minutes: 5, medium: "pressure" },
-      { temperature: 20, minutes: 5, medium: "air" },
+      { temperature: 117, minutes: 5, medium: "pressureRelease" },
       { temperature: 0, minutes: 5, medium: "ice" },
     ],
     cycles: 1,
   },
   {
-    stages: [{ temperature: 100, minutes: 12, medium: "water" }],
+    name: "Cold-water start",
+    stages: [
+      { temperature: 100, minutes: 15, medium: "coldStart" },
+      { temperature: 100, minutes: 10, medium: "water" },
+    ],
     cycles: 1,
-    potPatch: { enabled: true, heaterWatts: 0, lidOn: true, circulated: false },
+    potPatch: {
+      enabled: true,
+      heaterWatts: 0,
+      lidOn: true,
+      circulated: false,
+      insulated: false,
+    },
   },
   {
+    name: "Off-heat steep",
+    stages: [{ temperature: 100, minutes: 12, medium: "water" }],
+    cycles: 1,
+    potPatch: {
+      enabled: true,
+      heaterWatts: 0,
+      lidOn: true,
+      circulated: false,
+      insulated: false,
+    },
+  },
+  {
+    name: "Thermos onsen",
+    stages: [{ temperature: 100, minutes: 25, medium: "water" }],
+    cycles: 1,
+    potPatch: {
+      enabled: true,
+      eggs: 4,
+      waterLiters: 1.0,
+      panMaterial: "stainless",
+      panKg: 0.4,
+      heaterWatts: 0,
+      lidOn: true,
+      insulated: true,
+      circulated: false,
+    },
+  },
+  {
+    name: "Air fryer (130 °C)",
+    stages: [{ temperature: 130, minutes: 12, medium: "airFryer" }],
+    cycles: 1,
+  },
+  {
+    name: "Custom sequence",
     stages: [
       { temperature: 80, minutes: 5, medium: "water" },
       { temperature: 60, minutes: 10, medium: "water" },
@@ -190,8 +285,26 @@ export const PAN_MATERIALS: { id: PanMaterial; label: string }[] = [
 ];
 
 const PAN_LIST: PanMaterial[] = PAN_MATERIALS.map((p) => p.id);
-const MEDIA_LIST: StageMedium[] = ["water", "air", "ice", "steam", "pressure"];
-const COOLDOWN_LIST: CooldownMode[] = ["none", "air5", "air10", "ice3", "ice5"];
+const MEDIA_LIST: StageMedium[] = [
+  "water",
+  "air",
+  "ice",
+  "steam",
+  "pressure",
+  "coldStart",
+  "airFryer",
+  "tap",
+  "pressureRelease",
+];
+const COOLDOWN_LIST: CooldownMode[] = [
+  "none",
+  "air5",
+  "air10",
+  "ice3",
+  "ice5",
+  "tap3",
+  "tap5",
+];
 
 export function cooldownStage(mode: CooldownMode): StageDef | null {
   switch (mode) {
@@ -203,6 +316,10 @@ export function cooldownStage(mode: CooldownMode): StageDef | null {
       return { temperature: 0, minutes: 3, medium: "ice" };
     case "ice5":
       return { temperature: 0, minutes: 5, medium: "ice" };
+    case "tap3":
+      return { temperature: 12, minutes: 3, medium: "tap" };
+    case "tap5":
+      return { temperature: 12, minutes: 5, medium: "tap" };
     default:
       return null;
   }
@@ -314,10 +431,10 @@ export function encodeRecipe(state: RecipeState): string {
     out.push(i & 0xff, (i >> 8) & 0xff);
   };
 
-  const regime = Math.max(0, Math.min(7, state.regime));
+  const regime = Math.max(0, Math.min(DEFAULT_REGIMES.length - 1, state.regime));
   const b0 =
     2 |
-    (regime << 3) |
+    ((regime & 0x0f) << 2) |
     (state.scale === "celsius" ? 1 << 6 : 0) |
     (state.units === "imperial" ? 1 << 7 : 0);
 
@@ -344,7 +461,7 @@ export function encodeRecipe(state: RecipeState): string {
     for (const s of list) {
       const t10 = Math.max(0, Math.min(1500, Math.round(s.temperature * 10)));
       const med = Math.max(0, MEDIA_LIST.indexOf(s.medium ?? "water"));
-      pushU16((t10 & 0x1fff) | (med << 13));
+      pushU16((t10 & 0x0fff) | ((med & 0x0f) << 12));
       pushU16(Math.max(1, Math.round(s.minutes * 20)));
     }
   }
@@ -371,7 +488,8 @@ export function encodeRecipe(state: RecipeState): string {
       (matIdx & 0x0f) |
       (p.refreshCold ? 1 << 4 : 0) |
       (p.circulated ? 1 << 5 : 0) |
-      (p.lidOn ? 1 << 6 : 0);
+      (p.lidOn ? 1 << 6 : 0) |
+      (p.insulated ? 1 << 7 : 0);
     out.push(
       Math.max(1, Math.min(36, Math.round(p.eggs))),
       potFlags,
@@ -408,9 +526,9 @@ export function decodeRecipe(hash: string): RecipeState | null {
     };
 
     const b0 = readU8();
-    const version = b0 & 0x07;
+    const version = b0 & 0x03;
     if (version !== 2) return null;
-    const regime = Math.min(7, (b0 >> 3) & 0x07);
+    const regime = Math.min(DEFAULT_REGIMES.length - 1, (b0 >> 2) & 0x0f);
     const scale: "kelvin" | "celsius" = b0 & (1 << 6) ? "celsius" : "kelvin";
     const units: UnitSystem = b0 & (1 << 7) ? "imperial" : "metric";
 
@@ -427,8 +545,8 @@ export function decodeRecipe(hash: string): RecipeState | null {
       for (let i = 0; i < count; i++) {
         const tm = readU16();
         const dur = readU16();
-        const temperature = (tm & 0x1fff) / 10;
-        const medium = MEDIA_LIST[(tm >> 13) & 0x07] ?? "water";
+        const temperature = (tm & 0x0fff) / 10;
+        const medium = MEDIA_LIST[(tm >> 12) & 0x0f] ?? "water";
         const minutes = dur / 20;
         if (minutes <= 0) return null;
         stages.push({ temperature, minutes, medium });
@@ -482,6 +600,7 @@ export function decodeRecipe(hash: string): RecipeState | null {
         refreshCold: Boolean(potFlags & (1 << 4)),
         circulated: Boolean(potFlags & (1 << 5)),
         lidOn: Boolean(potFlags & (1 << 6)),
+        insulated: Boolean(potFlags & (1 << 7)),
       };
     }
 

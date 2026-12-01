@@ -82,10 +82,19 @@ const palette = [
 ];
 const CUSTOM_REGIME = DEFAULT_REGIMES.length - 1;
 
+interface ComparedRun {
+  id: number;
+  label: string;
+  color: string;
+  result: Result;
+}
+
+const COMPARE_COLORS = ["#2d6a4f", "#b55429", "#475b6d", "#8b5470"];
+let nextCompareId = 1;
+let comparisons: ComparedRun[] = [];
 let units: UnitSystem = "metric";
 let exposure: number[][] = [];
 let result: Result,
-  pinned: Result | null = null,
   worker: Worker,
   optWorker: Worker | null = null,
   timer: number,
@@ -218,6 +227,7 @@ function renderPotFields(pot: PotSettings, altitudeM: number) {
   );
   sw("pot-enabled").checked = pot.enabled;
   sw("pot-lid").checked = pot.lidOn;
+  sw("pot-insulated").checked = pot.insulated;
   sw("pot-circulated").checked = pot.circulated;
   sw("pot-refresh-cold").checked = pot.refreshCold;
   updatePotEnabledUI();
@@ -230,6 +240,7 @@ function updatePotEnabledUI() {
   el("pot-fields").classList.toggle("disabled-fields", !on);
   el("vessel-preset-row").classList.toggle("disabled-fields", !on);
   el("lid-row").classList.toggle("disabled-fields", !on);
+  el("insulated-row").classList.toggle("disabled-fields", !on);
   el("circulated-row").classList.toggle("disabled-fields", !on);
   el("refresh-cold-row").classList.toggle("disabled-fields", !on);
 }
@@ -284,9 +295,13 @@ function stageEditor(
   const mediumSelect = showMedium
     ? `<label class="span-2">Medium<select id="med${idx}">` +
       `<option value="water"${medium === "water" ? " selected" : ""}>Water bath</option>` +
+      `<option value="coldStart"${medium === "coldStart" ? " selected" : ""}>Cold-water start (ramp to boil)</option>` +
       `<option value="steam"${medium === "steam" ? " selected" : ""}>Steam (local boil)</option>` +
-      `<option value="pressure"${medium === "pressure" ? " selected" : ""}>Pressure steam (117 °C / 242 °F)</option>` +
+      `<option value="pressure"${medium === "pressure" ? " selected" : ""}>Pressure steam (come-up + hold)</option>` +
+      `<option value="pressureRelease"${medium === "pressureRelease" ? " selected" : ""}>Natural pressure release</option>` +
+      `<option value="airFryer"${medium === "airFryer" ? " selected" : ""}>Air fryer / convection oven</option>` +
       `<option value="air"${medium === "air" ? " selected" : ""}>Air cool (carryover)</option>` +
+      `<option value="tap"${medium === "tap" ? " selected" : ""}>Running tap (12 °C / 54 °F)</option>` +
       `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
       `</select></label>`
     : "";
@@ -299,7 +314,7 @@ function stageEditor(
       "t" + idx,
       roundDisplay(toDisplayTemp(tempC, units), 1),
       imp ? 32 : 0,
-      imp ? 266 : 130,
+      imp ? 302 : 150,
     ) +
     numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
     mediumSelect;
@@ -307,21 +322,20 @@ function stageEditor(
   if (showMedium) {
     const medEl = select("med" + idx);
     medEl.onchange = () => {
-      if (medEl.value === "ice") {
+      const defaults: Partial<Record<StageMedium, number>> = {
+        ice: 0,
+        tap: 12,
+        air: 20,
+        steam: boilingPointC(readAltitudeMeters()),
+        coldStart: boilingPointC(readAltitudeMeters()),
+        pressure: 117,
+        pressureRelease: 117,
+        airFryer: 130,
+      };
+      const nextC = defaults[medEl.value as StageMedium];
+      if (nextC !== undefined) {
         input("t" + idx).value = String(
-          roundDisplay(toDisplayTemp(0, units), 1),
-        );
-      } else if (medEl.value === "air") {
-        input("t" + idx).value = String(
-          roundDisplay(toDisplayTemp(20, units), 1),
-        );
-      } else if (medEl.value === "steam") {
-        input("t" + idx).value = String(
-          roundDisplay(toDisplayTemp(boilingPointC(readAltitudeMeters()), units), 1),
-        );
-      } else if (medEl.value === "pressure") {
-        input("t" + idx).value = String(
-          roundDisplay(toDisplayTemp(117, units), 1),
+          roundDisplay(toDisplayTemp(nextC, units), 1),
         );
       }
     };
@@ -381,6 +395,7 @@ function readState(): RecipeState {
       refreshCold: sw("pot-refresh-cold").checked,
       circulated: sw("pot-circulated").checked,
       lidOn: sw("pot-lid").checked,
+      insulated: sw("pot-insulated").checked,
     },
   };
 }
@@ -487,18 +502,74 @@ el("share-btn").onclick = async () => {
   }, 1800);
 };
 
-el("pin-btn").addEventListener("change", () => {
-  if (!result) return;
-  const btn = m3btn("pin-btn");
-  if (btn.selected) {
-    pinned = result;
-    btn.textContent = "Clear pin";
-  } else {
-    pinned = null;
-    btn.textContent = "Pin baseline";
+function currentRunLabel(): string {
+  const s = readState();
+  const base = DEFAULT_REGIMES[s.regime]?.name ?? "Custom";
+  const mins = Math.round((result?.times.at(-1) ?? 0) / 60);
+  const batch = s.pot.enabled ? ` · ${s.pot.eggs} eggs` : "";
+  return `${base} (${mins}m${batch})`;
+}
+
+function renderComparisons() {
+  const card = el("compare-card");
+  card.hidden = comparisons.length === 0;
+  const tbody = el("compare-body");
+  tbody.replaceChildren();
+  for (const item of comparisons) {
+    const r = item.result;
+    const [yolkMean, albumenMean] = r.phaseDegree.at(-1)!;
+    const [ovalbumin, ovotransferrin] = r.whiteProteins.at(-1)!;
+    const yolkHardening = r.yolkHardening.at(-1)!;
+    const tex = predictTexture({
+      yolkCenter: r.degree.at(-1)![0],
+      yolkMean,
+      yolkHardening,
+      albumenMean,
+      ovalbumin,
+      ovotransferrin,
+      propertyScale: r.propertyScale,
+    });
+    const peakC = Math.max(...r.temperature.map((row) => row[0]));
+    const finalC = r.temperature.at(-1)![0];
+    const salm = r.pasteurization.at(-1)![0];
+    const mins = (r.times.at(-1)! / 60).toFixed(1) + " min";
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td><i class="compare-dot" style="background:${item.color}"></i>${item.label}</td>` +
+      `<td>${mins}</td>` +
+      `<td>${fmtTemp(finalC, units, 1)} <small>(peak ${fmtTemp(peakC, units, 0)})</small></td>` +
+      `<td>${tex.yolk.state} · ${fmtForce(tex.yolk.hardnessN, units)}</td>` +
+      `<td>${tex.albumen.state} · ${fmtForce(tex.albumen.hardnessN, units)}</td>` +
+      `<td>${salm >= 5 ? "≥ 5-log" : fmtLog(salm)}</td>` +
+      `<td><button type="button" class="compare-rm" aria-label="Remove">×</button></td>`;
+    tr.querySelector("button")!.onclick = () => {
+      comparisons = comparisons.filter((c) => c.id !== item.id);
+      renderComparisons();
+      draw();
+    };
+    tbody.append(tr);
   }
+}
+
+el("compare-add").onclick = () => {
+  if (!result) return;
+  if (comparisons.length >= 4) comparisons.shift();
+  const color = COMPARE_COLORS[(nextCompareId - 1) % COMPARE_COLORS.length];
+  comparisons.push({
+    id: nextCompareId++,
+    label: currentRunLabel(),
+    color,
+    result,
+  });
+  renderComparisons();
   draw();
-});
+};
+
+el("compare-clear").onclick = () => {
+  comparisons = [];
+  renderComparisons();
+  draw();
+};
 
 el("opt-run").onclick = () => {
   const s = readState();
@@ -574,9 +645,9 @@ function updateLegend() {
       '<span><i style="background:#26332c;border-top:1px dashed #26332c"></i>Bath</span>',
     );
   }
-  if (pinned) {
+  for (const item of comparisons) {
     items.push(
-      '<span><i style="background:#8a928a"></i>Pinned baseline (dashed)</span>',
+      `<span><i style="background:${item.color}"></i>${item.label} (dashed)</span>`,
     );
   }
   el("legend").innerHTML = items.join("");
@@ -790,7 +861,10 @@ function chart() {
           ...(key === "temperature" ? result.bath.map(convertY) : []),
         );
   const rawMin = key === "temperature" && units === "imperial" ? 32 : 0;
-  const end = Math.max(times.at(-1)!, pinned ? pinned.times.at(-1)! : 0);
+  const end = Math.max(
+    times.at(-1)!,
+    ...comparisons.map((c) => c.result.times.at(-1)!),
+  );
   const x = (t: number) => 47 + (t / end) * (w - 65),
     y = (n: number) => h - 34 - ((n - rawMin) / (rawMax - rawMin || 1)) * (h - 50);
   ctx.font = '10px "JetBrains Mono", monospace';
@@ -818,16 +892,16 @@ function chart() {
     );
   }
   ctx.fillText("Time (min)", w / 2, h - 4);
-  if (pinned) {
+  if (comparisons.length) {
     ctx.save();
-    ctx.setLineDash([4, 3]);
-    ctx.lineWidth = 1.4;
-    for (const j of [0, pinned.distances.length - 2]) {
-      ctx.strokeStyle = colors[j % colors.length] + "88";
+    ctx.setLineDash([5, 3]);
+    ctx.lineWidth = 1.6;
+    for (const item of comparisons) {
+      ctx.strokeStyle = item.color;
       ctx.beginPath();
-      pinned[key].forEach((row, i) => {
-        const px = x(pinned!.times[i]),
-          py = y(convertY(row[j]));
+      item.result[key].forEach((row, i) => {
+        const px = x(item.result.times[i]),
+          py = y(convertY(row[0]));
         if (i) ctx.lineTo(px, py);
         else ctx.moveTo(px, py);
       });
@@ -959,17 +1033,20 @@ function draw() {
     safetyEl.className = "safety-pill caution";
   }
   const pinDelta = el("pin-delta");
-  if (pinned) {
+  if (comparisons.length) {
+    const base = comparisons[0];
     const dtCenter =
-      result.temperature.at(-1)![0] - pinned.temperature.at(-1)![0];
+      result.temperature.at(-1)![0] - base.result.temperature.at(-1)![0];
     const dHard =
-      (result.yolkHardening.at(-1)! - pinned.yolkHardening.at(-1)!) * 100;
+      (result.yolkHardening.at(-1)! - base.result.yolkHardening.at(-1)!) * 100;
     const dOval =
-      (result.whiteProteins.at(-1)![0] - pinned.whiteProteins.at(-1)![0]) * 100;
+      (result.whiteProteins.at(-1)![0] - base.result.whiteProteins.at(-1)![0]) *
+      100;
     const dTempDisp = units === "imperial" ? (dtCenter * 9) / 5 : dtCenter;
     const sign = (v: number) => (v >= 0 ? "+" : "");
     pinDelta.hidden = false;
-    pinDelta.textContent = `vs. pinned final: center ${sign(dTempDisp)}${dTempDisp.toFixed(1)} ${units === "imperial" ? "°F" : "°C"} · yolk hardening ${sign(dHard)}${dHard.toFixed(0)}% · ovalbumin ${sign(dOval)}${dOval.toFixed(0)}%`;
+    pinDelta.textContent = `vs. ${base.label}: center ${sign(dTempDisp)}${dTempDisp.toFixed(1)} ${units === "imperial" ? "°F" : "°C"} · yolk hardening ${sign(dHard)}${dHard.toFixed(0)}% · ovalbumin ${sign(dOval)}${dOval.toFixed(0)}%`;
+    renderComparisons();
   } else {
     pinDelta.hidden = true;
   }

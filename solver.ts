@@ -2,7 +2,16 @@
 // the equator and rotation about the polar axis generate the complete egg.
 
 export type PropertyScale = "kelvin" | "celsius";
-export type StageMedium = "water" | "air" | "ice" | "steam" | "pressure";
+export type StageMedium =
+  | "water"
+  | "air"
+  | "ice"
+  | "steam"
+  | "pressure"
+  | "coldStart"
+  | "airFryer"
+  | "tap"
+  | "pressureRelease";
 export type PanMaterial =
   | "stainless"
   | "castIron"
@@ -28,6 +37,7 @@ export interface PotConfig {
   refreshCold?: boolean;
   circulated?: boolean;
   lidOn?: boolean;
+  insulated?: boolean;
   ambient?: number;
 }
 
@@ -228,6 +238,7 @@ export function potHeatLossWatts(
   waterLiters: number,
   panMaterial: PanMaterial = "stainless",
   lidOn = false,
+  insulated = false,
 ): number {
   const dT = bathC - ambientC;
   if (Math.abs(dT) < 1e-6) return 0;
@@ -245,7 +256,7 @@ export function potHeatLossWatts(
   const qSide = aSide * hSide * dT;
   const qBottom = aTop * 5 * dT;
   let qTop: number;
-  if (lidOn) {
+  if (lidOn || insulated) {
     // Covered lid suppresses evaporation; only convection + radiation from lid top.
     qTop = aTop * (9 + hRad) * dT;
   } else {
@@ -260,7 +271,9 @@ export function potHeatLossWatts(
     const qEvap = dT > 0 ? aTop * 0.12 * dpVapor : 0;
     qTop = qSensible + qEvap;
   }
-  return qSide + qBottom + qTop;
+  const total = qSide + qBottom + qTop;
+  // Vacuum-insulated thermos / cooler cuts exterior heat loss by ~85%.
+  return insulated ? total * 0.15 : total;
 }
 
 const PAN_CP: Record<PanMaterial, number> = {
@@ -530,11 +543,7 @@ export function solve(config: SolveConfig): SolveResult {
     throw Error("Check egg dimensions, mesh resolution and bath stages.");
   const potEnabled = Boolean(pot && pot.enabled);
   const hasNonWater = stages.some(
-    (s) =>
-      s.medium === "air" ||
-      s.medium === "ice" ||
-      s.medium === "steam" ||
-      s.medium === "pressure",
+    (s) => s.medium && s.medium !== "water",
   );
   const useRobin = potEnabled || hasNonWater;
   const boilTemp = altitude !== 0 ? boilingPoint(altitude) : 100;
@@ -702,7 +711,8 @@ export function solve(config: SolveConfig): SolveResult {
     : 1.5;
   const refreshCold = potEnabled ? Boolean(pot?.refreshCold) : false;
   const circulated = potEnabled ? Boolean(pot?.circulated) : false;
-  const lidOn = potEnabled ? Boolean(pot?.lidOn ?? circulated) : false;
+  const insulated = potEnabled ? Boolean(pot?.insulated) : false;
+  const lidOn = potEnabled ? Boolean(pot?.lidOn ?? (circulated || insulated)) : false;
   const ambient = potEnabled ? (pot?.ambient ?? 20) : 20;
   const cHot = potWaterL * 4184 + potPanKg * potPanCp;
   const cCold = coldWaterL * 4184 + 240;
@@ -712,32 +722,53 @@ export function solve(config: SolveConfig): SolveResult {
   let coldBathTemp: number | null = null;
   const firstStage = stages[0];
   const firstBath =
-    firstStage.medium === "pressure" || firstStage.medium === "air"
-      ? firstStage.temperature
-      : firstStage.medium === "steam"
-        ? boilTemp
-        : firstStage.medium === "ice"
-          ? Math.max(0, firstStage.temperature)
-          : Math.min(firstStage.temperature, boilTemp);
+    firstStage.medium === "coldStart"
+      ? ambient
+      : firstStage.medium === "pressure" ||
+          firstStage.medium === "pressureRelease" ||
+          firstStage.medium === "air" ||
+          firstStage.medium === "airFryer"
+        ? firstStage.temperature
+        : firstStage.medium === "steam"
+          ? boilTemp
+          : firstStage.medium === "ice" || firstStage.medium === "tap"
+            ? Math.max(0, firstStage.temperature)
+            : Math.min(firstStage.temperature, boilTemp);
   const previous = vector(mesh.count);
   record(firstBath);
   for (const stage of stages) {
+    const stageStart = time;
     const end = time + stage.seconds;
-    const isAir = stage.medium === "air";
-    const isIce = stage.medium === "ice";
-    const isSteam = stage.medium === "steam";
-    const isPressure = stage.medium === "pressure";
-    const isWater = !isAir && !isIce && !isSteam && !isPressure;
-    const target = isAir || isPressure
-      ? stage.temperature
-      : isSteam
-        ? boilTemp
-        : isIce
-          ? Math.max(0, stage.temperature)
-          : Math.min(stage.temperature, boilTemp);
+    const med = stage.medium ?? "water";
+    const isAir = med === "air";
+    const isAirFryer = med === "airFryer";
+    const isIce = med === "ice";
+    const isTap = med === "tap";
+    const isSteam = med === "steam";
+    const isPressure = med === "pressure";
+    const isPressureRelease = med === "pressureRelease";
+    const isColdStart = med === "coldStart";
+    const isWater = med === "water";
+    const target =
+      isAir || isAirFryer || isPressure || isPressureRelease
+        ? stage.temperature
+        : isSteam
+          ? boilTemp
+          : isIce || isTap
+            ? Math.max(0, stage.temperature)
+            : Math.min(stage.temperature, boilTemp);
     const isColdVessel = potEnabled && isWater && target <= 50;
     let bath = target;
-    if (potEnabled && isWater) {
+    if (isColdStart) {
+      hotBathTemp = hotBathTemp ?? ambient;
+      hotTarget = target;
+      bath = hotBathTemp;
+    } else if (isPressure) {
+      // Realistic come-up: start at boilTemp and ramp to target over first 120 s (if stage >= 180 s).
+      bath = stage.seconds >= 180 ? boilTemp : target;
+    } else if (isPressureRelease) {
+      bath = target;
+    } else if (potEnabled && isWater) {
       if (isColdVessel) {
         if (coldBathTemp === null || refreshCold) coldBathTemp = target;
         bath = coldBathTemp;
@@ -753,6 +784,14 @@ export function solve(config: SolveConfig): SolveResult {
     while (time < end - 1e-9) {
       const next = Math.min(time + step, end, tick * sample);
       const dt = next - time;
+      const elapsed = time - stageStart;
+      if (isPressure && stage.seconds >= 180) {
+        const rampFrac = Math.min(1, elapsed / 120);
+        bath = boilTemp + (target - boilTemp) * rampFrac;
+      } else if (isPressureRelease) {
+        // Exponential pressure/temperature decay from target down to local boiling point (tau = 240 s).
+        bath = boilTemp + (target - boilTemp) * Math.exp(-elapsed / 240);
+      }
       previous.set(T);
       let h = 0;
       if (useRobin) {
@@ -762,15 +801,31 @@ export function solve(config: SolveConfig): SolveResult {
           for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
           shellAvg /= bLen;
           h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
-        } else if (isSteam || isPressure) h = 10000;
+        } else if (isAirFryer) h = 50;
+        else if (isSteam || isPressure || isPressureRelease) h = 10000;
+        else if (isTap) h = 1500;
         else if (isIce) h = 800;
+        else if (isColdStart) h = bath >= 85 ? 2000 : 800;
         else if (!potEnabled) h = 50000;
         else if (isColdVessel) h = 400;
         else if (circulated) h = 1400;
         else h = potHeaterW > 0 && bath >= 85 ? 2000 : 800;
       }
       const qEgg = advance(dt, bath, h);
-      if (potEnabled && isWater) {
+      if (isColdStart && hotBathTemp !== null) {
+        const rampPower = potEnabled && potHeaterW > 0 ? potHeaterW : 1200;
+        const lossHot = potHeatLossWatts(
+          hotBathTemp,
+          ambient,
+          potWaterL,
+          potPanMaterial,
+          lidOn,
+          insulated,
+        );
+        const netHot = dt * (rampPower - lossHot) - potEggs * qEgg;
+        hotBathTemp = Math.min(target, hotBathTemp + netHot / cHot);
+        bath = hotBathTemp;
+      } else if (potEnabled && isWater) {
         if (isColdVessel && coldBathTemp !== null) {
           const lossCold = dt * uaCold * (coldBathTemp - ambient);
           coldBathTemp = Math.min(
@@ -785,6 +840,7 @@ export function solve(config: SolveConfig): SolveResult {
               potWaterL,
               potPanMaterial,
               lidOn,
+              insulated,
             );
             const netHot = dt * (potHeaterW - lossHot);
             hotBathTemp = Math.min(
@@ -800,6 +856,7 @@ export function solve(config: SolveConfig): SolveResult {
             potWaterL,
             potPanMaterial,
             lidOn,
+            insulated,
           );
           const netHot = dt * (potHeaterW - lossHot) - potEggs * qEgg;
           hotBathTemp = Math.min(
@@ -829,9 +886,11 @@ export function solve(config: SolveConfig): SolveResult {
           surfaceSalmLog += dt * salmonellaRate(midProbe);
       }
       time = next;
+      const reachedBoil = isColdStart && bath >= target - 0.1;
       const atSample = time >= tick * sample - 1e-9;
-      if (atSample || time >= end - 1e-9) record(bath);
+      if (atSample || time >= end - 1e-9 || reachedBoil) record(bath);
       if (atSample) tick++;
+      if (reachedBoil) break;
     }
   }
   return result;

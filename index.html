@@ -127,8 +127,11 @@
                     <option>Soft-boiled</option>
                     <option>Sous vide</option>
                     <option>Steamed</option>
-                    <option>Pressure steamed (5-5-5)</option>
+                    <option>Pressure (5-5-5)</option>
+                    <option>Cold-water start</option>
                     <option>Off-heat steep</option>
+                    <option>Thermos onsen</option>
+                    <option>Air fryer (130 °C)</option>
                     <option>Custom sequence</option>
                   </select></label
                 >
@@ -158,6 +161,8 @@
                         <option value="none">None</option>
                         <option value="air5">Air cool · 5 min</option>
                         <option value="air10">Air cool · 10 min</option>
+                        <option value="tap3">Running tap · 3 min</option>
+                        <option value="tap5">Running tap · 5 min</option>
                         <option value="ice3">Ice bath · 3 min</option>
                         <option value="ice5">Ice bath · 5 min</option>
                       </select></label
@@ -271,7 +276,10 @@
                           Cast-iron Dutch oven (3 L · 1200 W)
                         </option>
                         <option value="offHeat">
-                          Off-heat passive pot (1.5 L · 0 W)
+                          Off-heat covered pot (1.5 L · 0 W)
+                        </option>
+                        <option value="thermos">
+                          Insulated thermos / cooler (1 L · 0 W)
                         </option>
                         <option value="svNano">
                           Sous vide · 750 W circulator (4 L)
@@ -288,6 +296,13 @@
                     <label class="switch-row" id="lid-row">
                       <span>Lid on (blocks evaporation)</span>
                       <m3e-switch id="pot-lid" icons="selected"></m3e-switch>
+                    </label>
+                    <label class="switch-row" id="insulated-row">
+                      <span>Insulated thermos / cooler</span>
+                      <m3e-switch
+                        id="pot-insulated"
+                        icons="selected"
+                      ></m3e-switch>
                     </label>
                     <label class="switch-row" id="circulated-row">
                       <span>Circulated / lidded sous vide bath</span>
@@ -535,12 +550,11 @@
                   <h2>Probe histories</h2>
                   <div class="head-controls">
                     <m3e-button
-                      id="pin-btn"
+                      id="compare-add"
                       type="button"
                       variant="tonal"
                       size="extra-small"
-                      toggle
-                      >Pin baseline</m3e-button
+                      >+ Add to comparison</m3e-button
                     >
                     <select id="quantity" aria-label="History quantity">
                       <option value="temperature">Temperature</option>
@@ -558,6 +572,37 @@
                   ></canvas>
                 </div>
                 <div id="legend"></div>
+              </m3e-card>
+
+              <m3e-card variant="elevated" id="compare-card" hidden>
+                <div class="card-body">
+                  <div class="head">
+                    <h2>Method comparison</h2>
+                    <m3e-button
+                      id="compare-clear"
+                      type="button"
+                      variant="text"
+                      size="extra-small"
+                      >Clear all</m3e-button
+                    >
+                  </div>
+                  <div class="compare-wrap">
+                    <table class="compare-table">
+                      <thead>
+                        <tr>
+                          <th>Method</th>
+                          <th>Time</th>
+                          <th>Yolk center</th>
+                          <th>Yolk texture</th>
+                          <th>Albumen texture</th>
+                          <th>Safety</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="compare-body"></tbody>
+                    </table>
+                  </div>
+                </div>
               </m3e-card>
 
               <m3e-card variant="elevated" class="exposure-card">

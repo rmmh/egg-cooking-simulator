@@ -346,3 +346,51 @@ const offHeatOpt = optimizeSchedule({
 assert.ok(offHeatOpt.potPatch && offHeatOpt.potPatch.waterLiters >= 0.8);
 assert.equal(offHeatOpt.potPatch.heaterWatts, 0);
 assert.equal(offHeatOpt.potPatch.lidOn, true);
+
+// Cold-water start ramps from ~20 C to boiling and transitions automatically.
+const coldStart = solve({
+  stages: [
+    { temperature: 100, seconds: 1200, medium: "coldStart" },
+    { temperature: 100, seconds: 300, medium: "water" },
+  ],
+  initial: 4,
+  frames: false,
+  sampleSeconds: 30,
+  pot: { enabled: true, eggs: 4, waterLiters: 1.5, heaterWatts: 1500, lidOn: true },
+});
+assert.ok(coldStart.bath[0] < 25);
+assert.ok(Math.max(...coldStart.bath) > 99.5);
+assert.ok(coldStart.times.at(-1) < 1200 + 300);
+
+// Air fryer (130 C, h = 50), running tap (12 C, h = 1500), insulated thermos,
+// and pressure natural release (117 -> 100 C decay).
+const airFry = solve({
+  stages: [{ temperature: 130, seconds: 720, medium: "airFryer" }],
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(airFry.temperature.at(-1)[0] > 60 && airFry.temperature.at(-1)[0] < 105);
+
+const tapCool = solve({
+  stages: [
+    { temperature: 100, seconds: 360, medium: "water" },
+    { temperature: 12, seconds: 300, medium: "tap" },
+  ],
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(tapCool.temperature.at(-1)[0] < softAir.temperature.at(-1)[0] - 20);
+
+const lossInsulated = potHeatLossWatts(95, 20, 1.0, "stainless", true, true);
+const lossPlain = potHeatLossWatts(95, 20, 1.0, "stainless", true, false);
+assert.ok(lossInsulated < lossPlain * 0.2);
+
+const pressRel = solve({
+  stages: [
+    { temperature: 117, seconds: 300, medium: "pressure" },
+    { temperature: 117, seconds: 300, medium: "pressureRelease" },
+  ],
+  frames: false,
+  sampleSeconds: 30,
+});
+assert.ok(pressRel.bath.at(-1) < 106 && pressRel.bath.at(-1) > 100);
