@@ -586,7 +586,7 @@ function renderComparisons() {
       `<div><span>Ovalbumin</span><strong>${(100 * ovalbumin).toFixed(1)}%</strong></div>` +
       `<div><span>Yolk hardening</span><strong>${(100 * yolkHardening).toFixed(1)}%</strong></div>` +
       `<div><span>Green-ring risk</span><strong>${gr.toFixed(0)}%</strong></div>` +
-      `<div><span>Min bath temp</span><strong>${fmtTemp(minBath, units, 1)}</strong></div>` +
+      `<div><span>Min surroundings</span><strong>${fmtTemp(minBath, units, 1)}</strong></div>` +
       `</div></m3e-expansion-panel>`;
     cardEl.querySelector(".compare-rm")!.addEventListener("click", () => {
       comparisons = comparisons.filter((c) => c.id !== item.id);
@@ -710,7 +710,7 @@ function updateLegend() {
   );
   if (sw("pot-enabled").checked) {
     items.push(
-      '<span><i style="background:#26332c;border-top:1px dashed #26332c"></i>Bath</span>',
+      '<span><i style="background:#26332c;border-top:1px dashed #26332c"></i>Surroundings</span>',
     );
   }
   for (const item of comparisons) {
