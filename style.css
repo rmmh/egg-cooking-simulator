@@ -889,16 +889,12 @@ fieldset m3e-button {
 }
 
 /* Setup pane subtle background animation while worker updates */
-.panel {
-  position: relative;
-}
-
-.panel.is-solving .card-body {
+.setup-sheet.is-solving {
   background: linear-gradient(
     115deg,
     transparent 15%,
-    rgba(52, 96, 66, 0.13) 45%,
-    rgba(148, 89, 44, 0.09) 55%,
+    rgba(52, 96, 66, 0.12) 45%,
+    rgba(148, 89, 44, 0.08) 55%,
     transparent 85%
   );
   background-size: 220% 220%;

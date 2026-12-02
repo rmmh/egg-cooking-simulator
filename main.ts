@@ -725,21 +725,20 @@ let solvingStartedAt = 0;
 let solvingClearTimer = 0;
 
 function setSolving(active: boolean) {
-  const panel = el("settings").closest(".panel");
-  if (!panel) return;
+  const sheet = el("settings");
   clearTimeout(solvingClearTimer);
   if (active) {
     solvingStartedAt = performance.now();
-    panel.classList.add("is-solving");
+    sheet.classList.add("is-solving");
   } else {
-    const remaining = Math.max(0, 420 - (performance.now() - solvingStartedAt));
+    const remaining = Math.max(0, 480 - (performance.now() - solvingStartedAt));
     if (remaining > 0) {
       solvingClearTimer = window.setTimeout(
-        () => panel.classList.remove("is-solving"),
+        () => sheet.classList.remove("is-solving"),
         remaining,
       );
     } else {
-      panel.classList.remove("is-solving");
+      sheet.classList.remove("is-solving");
     }
   }
 }
