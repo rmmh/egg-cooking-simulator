@@ -24,6 +24,7 @@ export interface StageConfig {
   temperature: number;
   seconds: number;
   medium?: StageMedium;
+  h?: number;
 }
 
 export interface PotConfig {
@@ -993,8 +994,11 @@ export function solve(config: SolveConfig): SolveResult {
           for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
           shellAvg /= bLen;
           h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
-        } else if (isAirFryer) h = 28;
-        else if (isSteam || isPressure || isPressureRelease) h = 10000;
+        } else if (isAirFryer) {
+          h = Number.isFinite(stage.h)
+            ? Math.max(5, Math.min(200, stage.h!))
+            : 28;
+        } else if (isSteam || isPressure || isPressureRelease) h = 10000;
         else if (isTap) h = 1500;
         else if (isIce) h = 800;
         else if (isColdStart) h = bath >= 85 ? 2000 : 800;

@@ -30,6 +30,7 @@ export interface StageDef {
   temperature: number; // °C
   minutes: number;
   medium?: StageMedium;
+  h?: number; // W/(m^2 K), used for airFryer stages
 }
 
 export interface PotSettings {

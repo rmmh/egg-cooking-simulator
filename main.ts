@@ -286,7 +286,14 @@ function renderStages(list: StageDef[]) {
   el("stages").replaceChildren();
   const canRemove = list.length > 1;
   list.forEach((s, idx) =>
-    stageEditor(s.temperature, s.minutes, s.medium ?? "water", idx, canRemove),
+    stageEditor(
+      s.temperature,
+      s.minutes,
+      s.medium ?? "water",
+      idx,
+      canRemove,
+      s.h,
+    ),
   );
   el("add").hidden = false;
 }
@@ -297,6 +304,7 @@ function stageEditor(
   medium: StageMedium = "water",
   idx = el("stages").childElementCount,
   canRemove = false,
+  airH?: number,
 ) {
   const imp = units === "imperial";
   const group = document.createElement("fieldset");
@@ -315,6 +323,18 @@ function stageEditor(
       `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
       `</select></label>`
     : "";
+  const airHBox =
+    medium === "airFryer"
+      ? numberBox(
+          "Airflow h (W/m²·K · 15 oven, 28 basket, 60 high-vel)",
+          "h" + idx,
+          Math.round(airH ?? 28),
+          5,
+          150,
+          "1",
+          "span-2",
+        )
+      : "";
   group.innerHTML =
     "<legend>Stage " +
     (idx + 1) +
@@ -327,7 +347,8 @@ function stageEditor(
       imp ? 500 : 260,
     ) +
     numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
-    mediumSelect;
+    mediumSelect +
+    airHBox;
   el("stages").append(group);
   if (showMedium) {
     const medEl = select("med" + idx);
@@ -342,12 +363,18 @@ function stageEditor(
         pressureRelease: 117,
         airFryer: 130,
       };
-      const nextC = defaults[medEl.value as StageMedium];
+      const nextMed = medEl.value as StageMedium;
+      const nextC = defaults[nextMed];
       if (nextC !== undefined) {
         input("t" + idx).value = String(
           roundDisplay(toDisplayTemp(nextC, units), 1),
         );
       }
+      if ((medium === "airFryer") !== (nextMed === "airFryer")) {
+        const updated = readStagesC();
+        renderStages(updated);
+      }
+      scheduleRun();
     };
   }
   if (canRemove) {
@@ -370,10 +397,13 @@ function readStagesC(): StageDef[] {
   const list: StageDef[] = [];
   for (let i = 0; i < el("stages").childElementCount; i++) {
     const medEl = document.getElementById("med" + i) as HTMLSelectElement | null;
+    const hEl = document.getElementById("h" + i) as HTMLInputElement | null;
+    const hVal = hEl ? Number(hEl.value) : undefined;
     list.push({
       temperature: fromDisplayTemp(numVal("t" + i), units),
       minutes: numVal("m" + i),
       medium: (medEl?.value as StageMedium) || "water",
+      ...(hVal && Number.isFinite(hVal) ? { h: hVal } : {}),
     });
   }
   return list;
@@ -752,6 +782,7 @@ function run() {
         temperature: st.temperature,
         seconds: st.minutes * 60,
         medium: st.medium,
+        h: st.h,
       });
   const cd = cooldownStage(s.cooldown);
   if (cd) {
