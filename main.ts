@@ -157,22 +157,22 @@ function renderGeometryFields(
       `Width (${lenUnit})`,
       "width",
       roundDisplay(imp ? mmToIn(widthMm) : widthMm, imp ? 2 : 1),
-      imp ? 1 : 25,
-      imp ? 3.6 : 90,
+      imp ? 0.8 : 20,
+      imp ? 6.5 : 160,
     ) +
     numberBox(
       `Length (${lenUnit})`,
       "length",
       roundDisplay(imp ? mmToIn(lengthMm) : lengthMm, imp ? 2 : 1),
-      imp ? 1.2 : 30,
-      imp ? 4.4 : 110,
+      imp ? 1 : 25,
+      imp ? 8 : 200,
     ) +
     numberBox(
       `Yolk radius (${lenUnit})`,
       "yolk",
       roundDisplay(imp ? mmToIn(yolkMm) : yolkMm, imp ? 2 : 1),
       imp ? 0.12 : 3,
-      imp ? 1.6 : 40,
+      imp ? 2.5 : 60,
     ) +
     numberBox(
       `Initial temp. (${tempUnit})`,
@@ -303,6 +303,8 @@ function renderStages(list: StageDef[]) {
       idx,
       canRemove,
       s.h,
+      s.rh,
+      s.preheatMinutes,
     ),
   );
   el("add").hidden = false;
@@ -315,6 +317,8 @@ function stageEditor(
   idx = el("stages").childElementCount,
   canRemove = false,
   airH?: number,
+  combiRh?: number,
+  preheatMin?: number,
 ) {
   const imp = units === "imperial";
   const group = document.createElement("fieldset");
@@ -329,23 +333,46 @@ function stageEditor(
       `<option value="pressureRelease"${medium === "pressureRelease" ? " selected" : ""}>Natural pressure release</option>` +
       `<option value="airFryer"${medium === "airFryer" ? " selected" : ""}>Air fryer / convection oven</option>` +
       `<option value="oven"${medium === "oven" ? " selected" : ""}>Conventional oven (still air)</option>` +
+      `<option value="combi"${medium === "combi" ? " selected" : ""}>Combi / steam oven</option>` +
+      `<option value="oil"${medium === "oil" ? " selected" : ""}>Oil bath / confit</option>` +
       `<option value="air"${medium === "air" ? " selected" : ""}>Air cool (carryover)</option>` +
       `<option value="tap"${medium === "tap" ? " selected" : ""}>Running tap (12 °C / 54 °F)</option>` +
       `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
       `</select></label>`
     : "";
-  const airHBox =
-    medium === "airFryer"
+  const extraInputs =
+    (medium === "airFryer" || medium === "combi"
       ? numberBox(
           "Airflow h (W/m²·K · 15 oven, 28 basket, 60 high-vel)",
           "h" + idx,
-          Math.round(airH ?? 28),
+          Math.round(airH ?? (medium === "combi" ? 30 : 28)),
           5,
           150,
           "1",
           "span-2",
         )
-      : "";
+      : "") +
+    (medium === "combi"
+      ? numberBox(
+          "Steam humidity (% RH)",
+          "rh" + idx,
+          Math.round(combiRh ?? 100),
+          0,
+          100,
+          "5",
+        )
+      : "") +
+    (medium === "oven" || medium === "airFryer" || medium === "combi"
+      ? numberBox(
+          "Preheat ramp (min · 0 = hot)",
+          "pre" + idx,
+          roundDisplay(preheatMin ?? 0, 1),
+          0,
+          30,
+          "0.5",
+          medium === "combi" ? "" : "span-2",
+        )
+      : "");
   group.innerHTML =
     "<legend>Stage " +
     (idx + 1) +
@@ -357,9 +384,9 @@ function stageEditor(
       imp ? 32 : 0,
       imp ? 500 : 260,
     ) +
-    numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
+    numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 240) +
     mediumSelect +
-    airHBox;
+    extraInputs;
   el("stages").append(group);
   if (showMedium) {
     const medEl = select("med" + idx);
@@ -374,6 +401,8 @@ function stageEditor(
         pressureRelease: 117,
         airFryer: 130,
         oven: 163,
+        combi: 65,
+        oil: 140,
       };
       const nextMed = medEl.value as StageMedium;
       const nextC = defaults[nextMed];
@@ -382,7 +411,9 @@ function stageEditor(
           roundDisplay(toDisplayTemp(nextC, units), 1),
         );
       }
-      if ((medium === "airFryer") !== (nextMed === "airFryer")) {
+      const needsExtra = (m: StageMedium) =>
+        m === "airFryer" || m === "oven" || m === "combi";
+      if (needsExtra(medium) !== needsExtra(nextMed) || medium !== nextMed) {
         const updated = readStagesC();
         renderStages(updated);
       }
@@ -410,12 +441,20 @@ function readStagesC(): StageDef[] {
   for (let i = 0; i < el("stages").childElementCount; i++) {
     const medEl = document.getElementById("med" + i) as HTMLSelectElement | null;
     const hEl = document.getElementById("h" + i) as HTMLInputElement | null;
+    const rhEl = document.getElementById("rh" + i) as HTMLInputElement | null;
+    const preEl = document.getElementById("pre" + i) as HTMLInputElement | null;
     const hVal = hEl ? Number(hEl.value) : undefined;
+    const rhVal = rhEl ? Number(rhEl.value) : undefined;
+    const preVal = preEl ? Number(preEl.value) : undefined;
     list.push({
       temperature: fromDisplayTemp(numVal("t" + i), units),
       minutes: numVal("m" + i),
       medium: (medEl?.value as StageMedium) || "water",
       ...(hVal && Number.isFinite(hVal) ? { h: hVal } : {}),
+      ...(rhVal !== undefined && Number.isFinite(rhVal) ? { rh: rhVal } : {}),
+      ...(preVal && Number.isFinite(preVal) && preVal > 0
+        ? { preheatMinutes: preVal }
+        : {}),
     });
   }
   return list;
@@ -795,6 +834,8 @@ function run() {
         seconds: st.minutes * 60,
         medium: st.medium,
         h: st.h,
+        rh: st.rh,
+        preheatSeconds: st.preheatMinutes ? st.preheatMinutes * 60 : undefined,
       });
   const cd = cooldownStage(s.cooldown);
   if (cd) {

@@ -17,7 +17,9 @@ export type StageMedium =
   | "airFryer"
   | "tap"
   | "pressureRelease"
-  | "oven";
+  | "oven"
+  | "combi"
+  | "oil";
 export type CooldownMode =
   | "none"
   | "air5"
@@ -31,7 +33,9 @@ export interface StageDef {
   temperature: number; // °C
   minutes: number;
   medium?: StageMedium;
-  h?: number; // W/(m^2 K), used for airFryer stages
+  h?: number; // W/(m^2 K), used for airFryer & combi stages
+  rh?: number; // 0..100% relative humidity for combi/steam ovens
+  preheatMinutes?: number; // cold-start ramp duration for oven/airFryer/combi
 }
 
 export interface PotSettings {
@@ -267,6 +271,21 @@ export const DEFAULT_REGIMES: {
     cycles: 1,
   },
   {
+    name: "Combi steam oven (65 °C)",
+    stages: [{ temperature: 65, minutes: 45, medium: "combi", rh: 100, h: 30 }],
+    cycles: 1,
+  },
+  {
+    name: "Onsen tamago (68 °C)",
+    stages: [{ temperature: 68, minutes: 30, medium: "water" }],
+    cycles: 1,
+  },
+  {
+    name: "Smoker / grill (110 °C)",
+    stages: [{ temperature: 110, minutes: 28, medium: "airFryer", h: 18 }],
+    cycles: 1,
+  },
+  {
     name: "Custom sequence",
     stages: [
       { temperature: 80, minutes: 5, medium: "water" },
@@ -278,10 +297,14 @@ export const DEFAULT_REGIMES: {
 
 export const EGG_PRESETS = [
   { id: "paper", label: "Paper (95 g)", width: 50, length: 70, yolk: 15 },
+  { id: "quail", label: "Quail (10 g)", width: 25, length: 32, yolk: 8.5 },
   { id: "small", label: "Small (45 g)", width: 40, length: 53, yolk: 12.5 },
   { id: "medium", label: "Medium (55 g)", width: 42, length: 56, yolk: 13 },
   { id: "large", label: "Large (60 g)", width: 44, length: 58, yolk: 13.5 },
   { id: "xl", label: "XL (70 g)", width: 46, length: 62, yolk: 14.5 },
+  { id: "duck", label: "Duck (75 g)", width: 47, length: 63, yolk: 16 },
+  { id: "goose", label: "Goose (150 g)", width: 58, length: 85, yolk: 20 },
+  { id: "ostrich", label: "Ostrich (1.4 kg)", width: 125, length: 155, yolk: 40 },
 ] as const;
 
 export const PAN_MATERIALS: { id: PanMaterial; label: string }[] = [
@@ -305,6 +328,8 @@ const MEDIA_LIST: StageMedium[] = [
   "tap",
   "pressureRelease",
   "oven",
+  "combi",
+  "oil",
 ];
 const COOLDOWN_LIST: CooldownMode[] = [
   "none",

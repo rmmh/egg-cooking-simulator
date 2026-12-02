@@ -541,3 +541,95 @@ assert.ok(
   potHeatLossWatts(90, 20, 1.5, "stainless", false, false, 0.83) >
     potHeatLossWatts(90, 20, 1.5, "stainless", false, false, 1.0) * 1.1,
 );
+
+// Combi steam oven (100% RH) condenses below dew point and heats far faster than 0% RH dry convection.
+const combiWet = solve({
+  stages: [{ temperature: 65, seconds: 1200, medium: "combi", rh: 100, h: 30 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+const combiDry = solve({
+  stages: [{ temperature: 65, seconds: 1200, medium: "combi", rh: 0, h: 30 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+assert.ok(combiWet.temperature.at(-1)[0] > combiDry.temperature.at(-1)[0] + 15);
+
+// Oil bath (140 C, h = 350) is uncapped above 100 C and heats far faster than air fryer at 140 C.
+const oilRun = solve({
+  stages: [{ temperature: 140, seconds: 300, medium: "oil" }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 60,
+});
+const af140 = solve({
+  stages: [{ temperature: 140, seconds: 300, medium: "airFryer", h: 28 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(oilRun.temperature.at(-1)[0] > af140.temperature.at(-1)[0] + 20);
+
+// Cold-start oven preheat ramp heats slower than preheated oven.
+const ovenPre = solve({
+  stages: [{ temperature: 163, seconds: 1200, medium: "oven", preheatSeconds: 600 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+const ovenHot = solve({
+  stages: [{ temperature: 163, seconds: 1200, medium: "oven" }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+assert.ok(ovenPre.temperature.at(-1)[0] < ovenHot.temperature.at(-1)[0] - 10);
+
+// Quail egg heats far faster than a Large chicken egg.
+const quail = solve({
+  stages: [{ temperature: 100, seconds: 150 }],
+  width: 25,
+  length: 32,
+  yolk: 8.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 30,
+});
+const largeChicken = solve({
+  stages: [{ temperature: 100, seconds: 150 }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 30,
+});
+assert.ok(quail.temperature.at(-1)[0] > largeChicken.temperature.at(-1)[0] + 30);

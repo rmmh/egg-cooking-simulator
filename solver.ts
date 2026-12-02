@@ -12,7 +12,9 @@ export type StageMedium =
   | "airFryer"
   | "tap"
   | "pressureRelease"
-  | "oven";
+  | "oven"
+  | "combi"
+  | "oil";
 export type PanMaterial =
   | "stainless"
   | "castIron"
@@ -26,6 +28,8 @@ export interface StageConfig {
   seconds: number;
   medium?: StageMedium;
   h?: number;
+  rh?: number; // 0..100% relative humidity for combi/steam ovens
+  preheatSeconds?: number; // cold-start ramp duration for oven/airFryer/combi
 }
 
 export interface PotConfig {
@@ -260,6 +264,20 @@ function waterVaporPressurePa(celsius: number): number {
   const tk = celsius + 273.15;
   return 101325 * Math.exp((40650 / GAS) * (1 / 373.15 - 1 / tk));
 }
+
+// Dew point (°C) for a combi/steam oven at temperature T (°C) and relative humidity (0..100%),
+// capped by local atmospheric boiling point (steam partial pressure <= P_atm).
+function combiDewPointC(ovenC: number, rhPercent: number, boilC: number): number {
+  const rh = Math.max(0, Math.min(100, rhPercent)) / 100;
+  if (rh <= 0.001) return -50;
+  const pAtm = waterVaporPressurePa(boilC);
+  const pVap = Math.min(pAtm, rh * waterVaporPressurePa(ovenC));
+  const invT = 1 / 373.15 - (GAS / 40650) * Math.log(pVap / 101325);
+  return Math.min(boilC, 1 / invT - 273.15);
+}
+
+// Eggshell (0.35 mm CaCO3) + wet membranes (0.07 mm) series thermal resistance (m^2 K / W).
+const SHELL_THERMAL_RESISTANCE = 3.2e-4;
 
 // Adjust a sea-level gauge pressure-cooker temperature (°C) to local elevation (m).
 function pressureTempAtAltitude(seaLevelC: number, altitudeMeters: number): number {
@@ -937,15 +955,22 @@ export function solve(config: SolveConfig): SolveResult {
   let hotTarget: number | null = null;
   let coldBathTemp: number | null = null;
   const firstStage = stages[0];
+  const firstPreheat =
+    (firstStage.medium === "oven" ||
+      firstStage.medium === "airFryer" ||
+      firstStage.medium === "combi") &&
+    (firstStage.preheatSeconds ?? 0) > 0;
   const firstBath =
-    firstStage.medium === "coldStart"
+    firstStage.medium === "coldStart" || firstPreheat
       ? ambient
       : firstStage.medium === "pressure" ||
           firstStage.medium === "pressureRelease"
         ? pressureTempAtAltitude(firstStage.temperature, altitude)
         : firstStage.medium === "air" ||
             firstStage.medium === "airFryer" ||
-            firstStage.medium === "oven"
+            firstStage.medium === "oven" ||
+            firstStage.medium === "combi" ||
+            firstStage.medium === "oil"
           ? firstStage.temperature
           : firstStage.medium === "steam"
             ? boilTemp
@@ -961,6 +986,8 @@ export function solve(config: SolveConfig): SolveResult {
     const isAir = med === "air";
     const isOven = med === "oven";
     const isAirFryer = med === "airFryer";
+    const isCombi = med === "combi";
+    const isOil = med === "oil";
     const isIce = med === "ice";
     const isTap = med === "tap";
     const isSteam = med === "steam";
@@ -968,10 +995,14 @@ export function solve(config: SolveConfig): SolveResult {
     const isPressureRelease = med === "pressureRelease";
     const isColdStart = med === "coldStart";
     const isWater = med === "water";
+    const preheatSec =
+      isOven || isAirFryer || isCombi
+        ? Math.max(0, stage.preheatSeconds ?? 0)
+        : 0;
     const target =
       isPressure || isPressureRelease
         ? pressureTempAtAltitude(stage.temperature, altitude)
-        : isAir || isOven || isAirFryer
+        : isAir || isOven || isAirFryer || isCombi || isOil
           ? stage.temperature
           : isSteam
             ? boilTemp
@@ -979,7 +1010,7 @@ export function solve(config: SolveConfig): SolveResult {
               ? Math.max(0, stage.temperature)
               : Math.min(stage.temperature, boilTemp);
     const isColdVessel = potEnabled && isWater && target <= 50;
-    let bath = target;
+    let bath = preheatSec > 0 ? ambient : target;
     if (isColdStart) {
       hotBathTemp = hotBathTemp ?? ambient;
       hotTarget = target;
@@ -1006,7 +1037,10 @@ export function solve(config: SolveConfig): SolveResult {
       const next = Math.min(time + step, end, tick * sample);
       const dt = next - time;
       const elapsed = time - stageStart;
-      if (isPressure && stage.seconds >= 180) {
+      if (preheatSec > 0) {
+        const rampFrac = Math.min(1, elapsed / preheatSec);
+        bath = ambient + (target - ambient) * rampFrac;
+      } else if (isPressure && stage.seconds >= 180) {
         const rampFrac = Math.min(1, elapsed / 120);
         bath = boilTemp + (target - boilTemp) * rampFrac;
       } else if (isPressureRelease) {
@@ -1029,7 +1063,25 @@ export function solve(config: SolveConfig): SolveResult {
           // Forced convection scales with sqrt(air density); ~8 W/(m^2 K) radiation is altitude-invariant.
           const radH = Math.min(8, baseH * 0.3);
           h = radH + (baseH - radH) * Math.sqrt(pRatio);
-        } else if (isSteam || isPressure || isPressureRelease) h = 10000;
+        } else if (isCombi) {
+          let shellAvg = 0;
+          const bLen = mesh.boundaryWeights.length;
+          for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
+          shellAvg /= bLen;
+          const rh = Number.isFinite(stage.rh)
+            ? Math.max(0, Math.min(100, stage.rh!))
+            : 100;
+          const baseH = Number.isFinite(stage.h)
+            ? Math.max(5, Math.min(200, stage.h!))
+            : 30;
+          const radH = Math.min(8, baseH * 0.3);
+          const hDry = radH + (baseH - radH) * Math.sqrt(pRatio);
+          const tDew = combiDewPointC(bath, rh, boilTemp);
+          // Smooth transition from condensation to dry convection across [tDew - 1, tDew + 1].
+          const condFrac = clamp01((tDew + 1 - shellAvg) / 2);
+          h = hDry + condFrac * 6000 * (rh / 100);
+        } else if (isOil) h = 350;
+        else if (isSteam || isPressure || isPressureRelease) h = 10000;
         else if (isTap) h = 1500;
         else if (isIce) h = 800;
         else if (isColdStart) h = bath >= 85 ? 2000 : 800;
@@ -1037,6 +1089,10 @@ export function solve(config: SolveConfig): SolveResult {
         else if (isColdVessel) h = 400;
         else if (circulated) h = 1400;
         else h = potHeaterW > 0 && bath >= 85 ? 2000 : 800;
+        // Include eggshell + wet-membrane series thermal resistance (caps steam parity with boiling).
+        if (h > 0 && (!isWater || potEnabled)) {
+          h = 1 / (1 / h + SHELL_THERMAL_RESISTANCE);
+        }
       }
       const qEgg = advance(dt, bath, h, yolkDose, whiteDose);
       if (isColdStart && hotBathTemp !== null) {
