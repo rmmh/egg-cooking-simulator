@@ -261,8 +261,11 @@ export const DEFAULT_REGIMES: {
     },
   },
   {
-    name: "Air fryer (130 °C)",
-    stages: [{ temperature: 130, minutes: 18, medium: "airFryer" }],
+    name: "Air fryer (177 °C)",
+    stages: [
+      { temperature: 176.7, minutes: 12, medium: "airFryer" },
+      { temperature: 21, minutes: 10, medium: "air" },
+    ],
     cycles: 1,
   },
   {
