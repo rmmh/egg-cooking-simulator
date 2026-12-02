@@ -297,7 +297,7 @@ fieldset m3e-button {
 
 .schedule-meta {
   display: grid;
-  grid-template-columns: 0.75fr 1.25fr;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 12px;
 }

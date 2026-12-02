@@ -466,7 +466,7 @@ function readState(): RecipeState {
     regime: select("regime").selectedIndex,
     stages: readStagesC(),
     cycles: numVal("cycles"),
-    cooldown: (select("cooldown").value as CooldownMode) || "none",
+    cooldown: "none",
     width: imp ? inToMm(numVal("width")) : numVal("width"),
     length: imp ? inToMm(numVal("length")) : numVal("length"),
     yolk: imp ? inToMm(numVal("yolk")) : numVal("yolk"),
@@ -497,10 +497,11 @@ function readState(): RecipeState {
 function applyState(s: RecipeState) {
   units = s.units;
   syncUnitButtons();
-  select("regime").selectedIndex = s.regime;
-  renderStages(s.stages);
+  const cd = cooldownStage(s.cooldown);
+  const stages = cd ? [...s.stages, cd] : s.stages;
+  select("regime").selectedIndex = cd ? CUSTOM_REGIME : s.regime;
+  renderStages(stages);
   input("cycles").value = String(s.cycles);
-  select("cooldown").value = s.cooldown;
   select("scale").value = s.scale;
   renderGeometryFields(s.width, s.length, s.yolk, s.initial);
   sw("egg-realistic").checked = s.realisticGeometry;
@@ -837,14 +838,6 @@ function run() {
         rh: st.rh,
         preheatSeconds: st.preheatMinutes ? st.preheatMinutes * 60 : undefined,
       });
-  const cd = cooldownStage(s.cooldown);
-  if (cd) {
-    stages.push({
-      temperature: cd.temperature,
-      seconds: cd.minutes * 60,
-      medium: cd.medium,
-    });
-  }
   if (2 * s.yolk >= Math.min(s.width, s.length)) {
     setSolving(false);
     el("status").textContent =
