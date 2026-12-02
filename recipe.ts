@@ -282,7 +282,7 @@ export const DEFAULT_REGIMES: {
   },
   {
     name: "Smoker / grill (110 °C)",
-    stages: [{ temperature: 110, minutes: 28, medium: "airFryer", h: 18 }],
+    stages: [{ temperature: 110, minutes: 45, medium: "airFryer", h: 18 }],
     cycles: 1,
   },
   {
