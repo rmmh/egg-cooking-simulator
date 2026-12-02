@@ -276,6 +276,27 @@ function updateBoilReadout() {
   }
 }
 
+function updateRegimeLabels() {
+  const sel = select("regime");
+  const tempsC: Record<number, number> = {
+    9: 176.67,
+    10: 162.78,
+    11: 65,
+    12: 68,
+    13: 110,
+  };
+  for (const [idxStr, c] of Object.entries(tempsC)) {
+    const opt = sel.options[Number(idxStr)];
+    if (!opt) continue;
+    const base = DEFAULT_REGIMES[Number(idxStr)].name.replace(/\s*\([^)]*\)$/, "");
+    const disp =
+      units === "imperial"
+        ? `${Math.round(toDisplayTemp(c, units))} °F`
+        : `${Math.round(c)} °C`;
+    opt.textContent = `${base} (${disp})`;
+  }
+}
+
 function updateExposureLabels() {
   const sel = select("exposure-limit");
   for (const opt of sel.options) {
@@ -380,7 +401,7 @@ function stageEditor(
     numberBox(
       `Temp (${imp ? "°F" : "°C"})`,
       "t" + idx,
-      roundDisplay(toDisplayTemp(tempC, units), 1),
+      roundDisplay(toDisplayTemp(tempC, units), imp ? 0 : 1),
       imp ? 32 : 0,
       imp ? 500 : 260,
     ) +
@@ -509,6 +530,7 @@ function applyState(s: RecipeState) {
     s.eggAgeDays >= 16 ? 21 : s.eggAgeDays >= 5 ? 10 : 0,
   );
   renderPotFields(s.pot, s.altitude);
+  updateRegimeLabels();
   updateExposureLabels();
 }
 
@@ -1571,6 +1593,7 @@ if (fromHash) {
   renderGeometryFields(44, 58, 13.5, 4);
   renderPotFields({ ...DEFAULT_POT }, 0);
   loadPreset();
+  updateRegimeLabels();
   updateExposureLabels();
 }
 run();

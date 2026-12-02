@@ -263,14 +263,14 @@ export const DEFAULT_REGIMES: {
   {
     name: "Air fryer (177 °C)",
     stages: [
-      { temperature: 176.7, minutes: 12, medium: "airFryer" },
-      { temperature: 21, minutes: 10, medium: "air" },
+      { temperature: 176.67, minutes: 12, medium: "airFryer" },
+      { temperature: 21.11, minutes: 10, medium: "air" },
     ],
     cycles: 1,
   },
   {
     name: "Baked in oven (163 °C)",
-    stages: [{ temperature: 163, minutes: 24, medium: "oven" }],
+    stages: [{ temperature: 162.78, minutes: 20, medium: "oven" }],
     cycles: 1,
   },
   {
