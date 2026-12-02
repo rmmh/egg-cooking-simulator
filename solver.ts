@@ -726,8 +726,15 @@ export function solve(config: SolveConfig): SolveResult {
     width / 2,
   ];
   // Probes sit along the horizontal line through the yolk center.
+  // Clamp radial coordinate to the actual ovoid surface at z = yolkOffsetM.
+  const sYolk = fullMeridian ? mesh.yolkOffsetM / height : 0;
+  const rEdgeAtYolk = fullMeridian
+    ? radius * Math.sqrt(Math.max(0, 1 - sYolk * sYolk)) * (1 - 0.13 * sYolk)
+    : radius;
   const probes = distances.map(
-    (d) => mesh.sampler(d / 1000, mesh.yolkOffsetM) ?? mesh.sampler(0, mesh.yolkOffsetM)!,
+    (d) =>
+      mesh.sampler(Math.min(d / 1000, rEdgeAtYolk - 1e-7), mesh.yolkOffsetM) ??
+      mesh.sampler(0, mesh.yolkOffsetM)!,
   );
   const grid = Array.from({ length: nr * nz }, (_, i) => {
     const ix = i % nr,
