@@ -373,10 +373,27 @@ export function fmtForce(n: number, units: UnitSystem): string {
     : n.toFixed(1) + " N";
 }
 
-export function boilingPointC(altitudeMeters: number): number {
+export function airDensityRatio(altitudeMeters: number): number {
   const z = Math.max(-500, Math.min(6000, altitudeMeters));
-  const pressureRatio = Math.pow(1 - 2.25577e-5 * z, 5.25588);
+  return Math.pow(1 - 2.25577e-5 * z, 5.25588);
+}
+
+export function boilingPointC(altitudeMeters: number): number {
+  const pressureRatio = airDensityRatio(altitudeMeters);
   const invT = 1 / 373.15 - (8.314462618 / 40650) * Math.log(pressureRatio);
+  return 1 / invT - 273.15;
+}
+
+export function pressureSteamAtAltitudeC(
+  seaLevelC: number,
+  altitudeMeters: number,
+): number {
+  if (altitudeMeters === 0 || seaLevelC <= 100) return seaLevelC;
+  const pAtm = 101325 * airDensityRatio(altitudeMeters);
+  const pSea =
+    101325 * Math.exp((40650 / 8.314462618) * (1 / 373.15 - 1 / (seaLevelC + 273.15)));
+  const pAbs = pAtm + Math.max(0, pSea - 101325);
+  const invT = 1 / 373.15 - (8.314462618 / 40650) * Math.log(pAbs / 101325);
   return 1 / invT - 273.15;
 }
 

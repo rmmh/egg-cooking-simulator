@@ -31,6 +31,7 @@ import {
   type StageDef,
   type StageMedium,
   type UnitSystem,
+  airDensityRatio,
   boilingPointC,
   btuToW,
   cooldownStage,
@@ -47,6 +48,7 @@ import {
   lbToKg,
   mToFt,
   mmToIn,
+  pressureSteamAtAltitudeC,
   qtToL,
   toDisplayTemp,
   wToBtu,
@@ -261,9 +263,17 @@ function readAltitudeMeters(): number {
 }
 
 function updateBoilReadout() {
-  const boilC = boilingPointC(readAltitudeMeters());
-  el("boil-readout").textContent =
-    "Local boiling point: " + fmtTemp(boilC, units, 1);
+  const altM = readAltitudeMeters();
+  const boilC = boilingPointC(altM);
+  if (Math.abs(altM) < 15) {
+    el("boil-readout").textContent =
+      "Local boiling point: " + fmtTemp(boilC, units, 1) + " (sea level)";
+  } else {
+    const pctAir = Math.round(airDensityRatio(altM) * 100);
+    const pressC = pressureSteamAtAltitudeC(117, altM);
+    el("boil-readout").textContent =
+      `Local boil: ${fmtTemp(boilC, units, 1)} · Air density: ${pctAir}% · High-pressure steam: ${fmtTemp(pressC, units, 1)}`;
+  }
 }
 
 function updateExposureLabels() {

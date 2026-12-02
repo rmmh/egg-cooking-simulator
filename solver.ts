@@ -255,10 +255,21 @@ export function steamTempFromGaugePsi(
   return 1 / invT - 273.15;
 }
 
-// Saturation vapor pressure of water (Pa) via Magnus-Tetens / Clausius-Clapeyron.
+// Saturation vapor pressure of water (Pa) via Clausius-Clapeyron.
 function waterVaporPressurePa(celsius: number): number {
   const tk = celsius + 273.15;
   return 101325 * Math.exp((40650 / GAS) * (1 / 373.15 - 1 / tk));
+}
+
+// Adjust a sea-level gauge pressure-cooker temperature (°C) to local elevation (m).
+function pressureTempAtAltitude(seaLevelC: number, altitudeMeters: number): number {
+  if (altitudeMeters === 0 || seaLevelC <= 100) return seaLevelC;
+  const z = Math.max(-500, Math.min(6000, altitudeMeters));
+  const pAtm = 101325 * Math.pow(1 - 2.25577e-5 * z, 5.25588);
+  const pGauge = Math.max(0, waterVaporPressurePa(seaLevelC) - 101325);
+  const pAbs = pAtm + pGauge;
+  const invT = 1 / 373.15 - (GAS / 40650) * Math.log(pAbs / 101325);
+  return 1 / invT - 273.15;
 }
 
 const PAN_EMISSIVITY: Record<PanMaterial, number> = {
@@ -280,9 +291,12 @@ export function potHeatLossWatts(
   panMaterial: PanMaterial = "stainless",
   lidOn = false,
   insulated = false,
+  pressureRatio = 1,
 ): number {
   const dT = bathC - ambientC;
   if (Math.abs(dT) < 1e-6) return 0;
+  const p = Math.max(0.3, Math.min(1.5, pressureRatio));
+  const sqrtP = Math.sqrt(p);
   const volM3 = Math.max(0.2, waterLiters) * 1e-3;
   // Assume cylindrical pot filled to ~0.7*D height (V ≈ 0.55 * D^3)
   const diameter = Math.cbrt(volM3 / 0.55);
@@ -293,23 +307,24 @@ export function potHeatLossWatts(
   const tbK = bathC + 273.15;
   const taK = ambientC + 273.15;
   const hRad = eps * 5.670374419e-8 * (tbK * tbK + taK * taK) * (tbK + taK);
-  const hSide = 8 + hRad;
+  const hSide = 8 * sqrtP + hRad;
   const qSide = aSide * hSide * dT;
   const qBottom = aTop * 5 * dT;
   let qTop: number;
   if (lidOn || insulated) {
     // Covered lid suppresses evaporation; only convection + radiation from lid top.
-    qTop = aTop * (9 + hRad) * dT;
+    qTop = aTop * (9 * sqrtP + hRad) * dT;
   } else {
     // Open water surface: convection + radiation + evaporative latent heat flux.
+    // Lower barometric pressure increases mass-transfer evaporation (~1/pRatio).
     const hRadWater =
       0.95 * 5.670374419e-8 * (tbK * tbK + taK * taK) * (tbK + taK);
-    const qSensible = aTop * (10 + hRadWater) * dT;
+    const qSensible = aTop * (10 * sqrtP + hRadWater) * dT;
     const dpVapor = Math.max(
       0,
       waterVaporPressurePa(bathC) - 0.5 * waterVaporPressurePa(ambientC),
     );
-    const qEvap = dT > 0 ? aTop * 0.12 * dpVapor : 0;
+    const qEvap = dT > 0 ? (aTop * 0.12 * dpVapor) / p : 0;
     qTop = qSensible + qEvap;
   }
   const total = qSide + qBottom + qTop;
@@ -926,16 +941,17 @@ export function solve(config: SolveConfig): SolveResult {
     firstStage.medium === "coldStart"
       ? ambient
       : firstStage.medium === "pressure" ||
-          firstStage.medium === "pressureRelease" ||
-          firstStage.medium === "air" ||
-          firstStage.medium === "airFryer" ||
-          firstStage.medium === "oven"
-        ? firstStage.temperature
-        : firstStage.medium === "steam"
-          ? boilTemp
-          : firstStage.medium === "ice" || firstStage.medium === "tap"
-            ? Math.max(0, firstStage.temperature)
-            : Math.min(firstStage.temperature, boilTemp);
+          firstStage.medium === "pressureRelease"
+        ? pressureTempAtAltitude(firstStage.temperature, altitude)
+        : firstStage.medium === "air" ||
+            firstStage.medium === "airFryer" ||
+            firstStage.medium === "oven"
+          ? firstStage.temperature
+          : firstStage.medium === "steam"
+            ? boilTemp
+            : firstStage.medium === "ice" || firstStage.medium === "tap"
+              ? Math.max(0, firstStage.temperature)
+              : Math.min(firstStage.temperature, boilTemp);
   const previous = vector(mesh.count);
   record(firstBath);
   for (const stage of stages) {
@@ -953,13 +969,15 @@ export function solve(config: SolveConfig): SolveResult {
     const isColdStart = med === "coldStart";
     const isWater = med === "water";
     const target =
-      isAir || isOven || isAirFryer || isPressure || isPressureRelease
-        ? stage.temperature
-        : isSteam
-          ? boilTemp
-          : isIce || isTap
-            ? Math.max(0, stage.temperature)
-            : Math.min(stage.temperature, boilTemp);
+      isPressure || isPressureRelease
+        ? pressureTempAtAltitude(stage.temperature, altitude)
+        : isAir || isOven || isAirFryer
+          ? stage.temperature
+          : isSteam
+            ? boilTemp
+            : isIce || isTap
+              ? Math.max(0, stage.temperature)
+              : Math.min(stage.temperature, boilTemp);
     const isColdVessel = potEnabled && isWater && target <= 50;
     let bath = target;
     if (isColdStart) {
@@ -1030,6 +1048,7 @@ export function solve(config: SolveConfig): SolveResult {
           potPanMaterial,
           lidOn,
           insulated,
+          pRatio,
         );
         const netHot = dt * (rampPower - lossHot) - potEggs * qEgg;
         hotBathTemp = Math.min(target, hotBathTemp + netHot / cHot);
@@ -1050,6 +1069,7 @@ export function solve(config: SolveConfig): SolveResult {
               potPanMaterial,
               lidOn,
               insulated,
+              pRatio,
             );
             const netHot = dt * (potHeaterW - lossHot);
             hotBathTemp = Math.min(
@@ -1066,6 +1086,7 @@ export function solve(config: SolveConfig): SolveResult {
             potPanMaterial,
             lidOn,
             insulated,
+            pRatio,
           );
           const netHot = dt * (potHeaterW - lossHot) - potEggs * qEgg;
           hotBathTemp = Math.min(

@@ -173,8 +173,8 @@ assert.ok(textureChecks.periodic.yolkHardening.at(-1) < 0.2);
 assert.ok(textureChecks.soft.degree.at(-1)[0] < 0.5);
 assert.ok(textureChecks.soft.whiteProteins.at(-1)[1] > 0.99);
 
-// Guard against unphysical temperatures that would yield negative density.
-assert.throws(() => solve({ stages: constant(250, 60) }));
+// Guard against unphysical temperatures (> 260 °C / 500 °F).
+assert.throws(() => solve({ stages: constant(300, 60) }));
 
 // Pasteurization (Salmonella Enteritidis, Abbasnezhad et al. 2016).
 assert.ok(Math.abs(salmonellaRate(60) * 10.2 - 1) < 1e-12);
@@ -497,3 +497,47 @@ const periodicMild = solve({
 assert.ok(overboiled.greenRing.at(-1) > 0.7);
 assert.ok(periodicMild.greenRing.at(-1) < 0.15);
 assert.ok(overboiled.greenRing.at(-1) > periodicMild.greenRing.at(-1) * 5);
+
+// Altitude reduces boiling point, gauge pressure-steam temperature, and oven/air-fryer convection,
+// while increasing uncovered pot evaporation.
+const ovenSea = solve({
+  stages: [{ temperature: 163, seconds: 1440, medium: "oven" }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  altitude: 0,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+const ovenHigh = solve({
+  stages: [{ temperature: 163, seconds: 1440, medium: "oven" }],
+  width: 44,
+  length: 58,
+  yolk: 13.5,
+  initial: 4,
+  altitude: 1600,
+  propertyScale: "celsius",
+  frames: false,
+  sampleSeconds: 120,
+});
+assert.ok(ovenHigh.temperature.at(-1)[0] < ovenSea.temperature.at(-1)[0] - 0.8);
+
+const pressSea = solve({
+  stages: [{ temperature: 117, seconds: 300, medium: "pressure" }],
+  altitude: 0,
+  frames: false,
+  sampleSeconds: 60,
+});
+const pressHigh = solve({
+  stages: [{ temperature: 117, seconds: 300, medium: "pressure" }],
+  altitude: 1600,
+  frames: false,
+  sampleSeconds: 60,
+});
+assert.ok(pressHigh.bath.at(-1) < pressSea.bath.at(-1) - 2);
+assert.ok(
+  potHeatLossWatts(90, 20, 1.5, "stainless", false, false, 0.83) >
+    potHeatLossWatts(90, 20, 1.5, "stainless", false, false, 1.0) * 1.1,
+);
