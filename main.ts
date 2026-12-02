@@ -24,7 +24,6 @@ import {
   EGG_PRESETS,
   PAN_MATERIALS,
   VESSEL_PRESETS,
-  type CooldownMode,
   type PanMaterial,
   type PotSettings,
   type RecipeState,
@@ -34,7 +33,6 @@ import {
   airDensityRatio,
   boilingPointC,
   btuToW,
-  cooldownStage,
   decodeRecipe,
   encodeRecipe,
   fmtForce,
@@ -276,25 +274,31 @@ function updateBoilReadout() {
   }
 }
 
+function populateStaticSelects() {
+  const regSel = select("regime");
+  regSel.replaceChildren(
+    ...DEFAULT_REGIMES.map((r) => new Option(r.name)),
+  );
+  const eggSel = select("egg-preset");
+  eggSel.replaceChildren(
+    ...[...EGG_PRESETS.slice(1), EGG_PRESETS[0]].map(
+      (p) => new Option(p.label, p.id),
+    ),
+  );
+}
+
 function updateRegimeLabels() {
   const sel = select("regime");
-  const tempsC: Record<number, number> = {
-    9: 176.67,
-    10: 162.78,
-    11: 65,
-    12: 68,
-    13: 110,
-  };
-  for (const [idxStr, c] of Object.entries(tempsC)) {
-    const opt = sel.options[Number(idxStr)];
-    if (!opt) continue;
-    const base = DEFAULT_REGIMES[Number(idxStr)].name.replace(/\s*\([^)]*\)$/, "");
+  DEFAULT_REGIMES.forEach((r, idx) => {
+    const opt = sel.options[idx];
+    if (!opt || !r.showTemp) return;
+    const c = r.stages[0].temperature;
     const disp =
       units === "imperial"
         ? `${Math.round(toDisplayTemp(c, units))} °F`
         : `${Math.round(c)} °C`;
-    opt.textContent = `${base} (${disp})`;
-  }
+    opt.textContent = `${r.name} (${disp})`;
+  });
 }
 
 function updateExposureLabels() {
@@ -487,7 +491,6 @@ function readState(): RecipeState {
     regime: select("regime").selectedIndex,
     stages: readStagesC(),
     cycles: numVal("cycles"),
-    cooldown: "none",
     width: imp ? inToMm(numVal("width")) : numVal("width"),
     length: imp ? inToMm(numVal("length")) : numVal("length"),
     yolk: imp ? inToMm(numVal("yolk")) : numVal("yolk"),
@@ -518,10 +521,8 @@ function readState(): RecipeState {
 function applyState(s: RecipeState) {
   units = s.units;
   syncUnitButtons();
-  const cd = cooldownStage(s.cooldown);
-  const stages = cd ? [...s.stages, cd] : s.stages;
-  select("regime").selectedIndex = cd ? CUSTOM_REGIME : s.regime;
-  renderStages(stages);
+  select("regime").selectedIndex = s.regime;
+  renderStages(s.stages);
   input("cycles").value = String(s.cycles);
   select("scale").value = s.scale;
   renderGeometryFields(s.width, s.length, s.yolk, s.initial);
@@ -1581,7 +1582,8 @@ window.addEventListener("resize", () => {
   if (comparisons.length) renderComparisons();
 });
 
-// Initialize from URL hash if present, otherwise default to a real Large ovoid fridge egg in °C mode.
+// Initialize static selects, then restore URL hash or default Large fridge ovoid in °C mode.
+populateStaticSelects();
 const fromHash = decodeRecipe(location.hash);
 if (fromHash) {
   applyState(fromHash);

@@ -1,33 +1,7 @@
-export type UnitSystem = "metric" | "imperial";
-export type PanMaterial =
-  | "stainless"
-  | "castIron"
-  | "aluminum"
-  | "copper"
-  | "enamel"
-  | "polycarbonate";
+import type { PanMaterial, StageMedium } from "./solver";
+export type { PanMaterial, StageMedium };
 
-export type StageMedium =
-  | "water"
-  | "air"
-  | "ice"
-  | "steam"
-  | "pressure"
-  | "coldStart"
-  | "airFryer"
-  | "tap"
-  | "pressureRelease"
-  | "oven"
-  | "combi"
-  | "oil";
-export type CooldownMode =
-  | "none"
-  | "air5"
-  | "air10"
-  | "ice3"
-  | "ice5"
-  | "tap3"
-  | "tap5";
+export type UnitSystem = "metric" | "imperial";
 
 export interface StageDef {
   temperature: number; // °C
@@ -56,7 +30,6 @@ export interface RecipeState {
   regime: number;
   stages: StageDef[];
   cycles: number;
-  cooldown: CooldownMode;
   width: number; // mm
   length: number; // mm
   yolk: number; // mm
@@ -179,6 +152,7 @@ export const DEFAULT_REGIMES: {
   stages: StageDef[];
   cycles: number;
   potPatch?: Partial<PotSettings>;
+  showTemp?: boolean;
 }[] = [
   {
     name: "Periodic cooking",
@@ -261,7 +235,8 @@ export const DEFAULT_REGIMES: {
     },
   },
   {
-    name: "Air fryer (177 °C)",
+    name: "Air fryer",
+    showTemp: true,
     stages: [
       { temperature: 176.67, minutes: 12, medium: "airFryer" },
       { temperature: 21.11, minutes: 10, medium: "air" },
@@ -269,22 +244,26 @@ export const DEFAULT_REGIMES: {
     cycles: 1,
   },
   {
-    name: "Baked in oven (163 °C)",
+    name: "Baked in oven",
+    showTemp: true,
     stages: [{ temperature: 162.78, minutes: 20, medium: "oven" }],
     cycles: 1,
   },
   {
-    name: "Combi steam oven (65 °C)",
+    name: "Combi steam oven",
+    showTemp: true,
     stages: [{ temperature: 65, minutes: 45, medium: "combi", rh: 100, h: 30 }],
     cycles: 1,
   },
   {
-    name: "Onsen tamago (68 °C)",
+    name: "Onsen tamago",
+    showTemp: true,
     stages: [{ temperature: 68, minutes: 30, medium: "water" }],
     cycles: 1,
   },
   {
-    name: "Smoker / grill (110 °C)",
+    name: "Smoker / grill",
+    showTemp: true,
     stages: [{ temperature: 110, minutes: 45, medium: "airFryer", h: 18 }],
     cycles: 1,
   },
@@ -299,15 +278,15 @@ export const DEFAULT_REGIMES: {
 ];
 
 export const EGG_PRESETS = [
-  { id: "paper", label: "Paper (95 g)", width: 50, length: 70, yolk: 15 },
-  { id: "quail", label: "Quail (10 g)", width: 25, length: 32, yolk: 8.5 },
-  { id: "small", label: "Small (45 g)", width: 40, length: 53, yolk: 12.5 },
-  { id: "medium", label: "Medium (55 g)", width: 42, length: 56, yolk: 13 },
-  { id: "large", label: "Large (60 g)", width: 44, length: 58, yolk: 13.5 },
-  { id: "xl", label: "XL (70 g)", width: 46, length: 62, yolk: 14.5 },
-  { id: "duck", label: "Duck (75 g)", width: 47, length: 63, yolk: 16 },
-  { id: "goose", label: "Goose (150 g)", width: 58, length: 85, yolk: 20 },
-  { id: "ostrich", label: "Ostrich (1.4 kg)", width: 125, length: 155, yolk: 40 },
+  { id: "paper", label: "Paper (95 g · 50×70 mm)", width: 50, length: 70, yolk: 15 },
+  { id: "quail", label: "Quail (10 g · 25×32 mm)", width: 25, length: 32, yolk: 8.5 },
+  { id: "small", label: "Small (45 g · 40×53 mm)", width: 40, length: 53, yolk: 12.5 },
+  { id: "medium", label: "Medium (55 g · 42×56 mm)", width: 42, length: 56, yolk: 13 },
+  { id: "large", label: "Large (60 g · 44×58 mm)", width: 44, length: 58, yolk: 13.5 },
+  { id: "xl", label: "XL (70 g · 46×62 mm)", width: 46, length: 62, yolk: 14.5 },
+  { id: "duck", label: "Duck (75 g · 47×63 mm)", width: 47, length: 63, yolk: 16 },
+  { id: "goose", label: "Goose (150 g · 58×85 mm)", width: 58, length: 85, yolk: 20 },
+  { id: "ostrich", label: "Ostrich (1.4 kg · 125×155 mm)", width: 125, length: 155, yolk: 40 },
 ] as const;
 
 export const PAN_MATERIALS: { id: PanMaterial; label: string }[] = [
@@ -334,34 +313,6 @@ const MEDIA_LIST: StageMedium[] = [
   "combi",
   "oil",
 ];
-const COOLDOWN_LIST: CooldownMode[] = [
-  "none",
-  "air5",
-  "air10",
-  "ice3",
-  "ice5",
-  "tap3",
-  "tap5",
-];
-
-export function cooldownStage(mode: CooldownMode): StageDef | null {
-  switch (mode) {
-    case "air5":
-      return { temperature: 20, minutes: 5, medium: "air" };
-    case "air10":
-      return { temperature: 20, minutes: 10, medium: "air" };
-    case "ice3":
-      return { temperature: 0, minutes: 3, medium: "ice" };
-    case "ice5":
-      return { temperature: 0, minutes: 5, medium: "ice" };
-    case "tap3":
-      return { temperature: 12, minutes: 3, medium: "tap" };
-    case "tap5":
-      return { temperature: 12, minutes: 5, medium: "tap" };
-    default:
-      return null;
-  }
-}
 
 // Unit conversions (internal canonical units are metric/SI)
 export const cToF = (c: number) => (c * 9) / 5 + 32;
@@ -498,10 +449,8 @@ export function encodeRecipe(state: RecipeState): string {
   const nonDefaultEgg = eggPresetIdx !== 0; // 0 is Paper default (50x70x15)
   const nonDefaultInit = Math.round(state.initial * 10) !== 200;
   const nonDefaultAlt = Math.round(state.altitude) !== 0;
-  const cdIdx = Math.max(0, COOLDOWN_LIST.indexOf(state.cooldown));
 
   const b1 =
-    cdIdx |
     (customStages ? F_STAGES : 0) |
     (nonDefaultEgg ? F_EGG : 0) |
     (nonDefaultInit ? F_INIT : 0) |
@@ -594,7 +543,6 @@ export function decodeRecipe(hash: string): RecipeState | null {
     const units: UnitSystem = b0 & (1 << 7) ? "imperial" : "metric";
 
     const b1 = readU8();
-    const cooldown: CooldownMode = COOLDOWN_LIST[b1 & 0x07] ?? "none";
 
     let stages: StageDef[];
     let cycles: number;
@@ -629,9 +577,9 @@ export function decodeRecipe(hash: string): RecipeState | null {
         length = preset.length;
         yolk = preset.yolk;
       } else if (tag === 0) {
-        width = Math.max(25, Math.min(90, readU16() / 10));
-        length = Math.max(30, Math.min(110, readU16() / 10));
-        yolk = Math.max(3, Math.min(40, readU16() / 10));
+        width = Math.max(20, Math.min(160, readU16() / 10));
+        length = Math.max(25, Math.min(200, readU16() / 10));
+        yolk = Math.max(3, Math.min(60, readU16() / 10));
       } else {
         return null;
       }
@@ -678,7 +626,6 @@ export function decodeRecipe(hash: string): RecipeState | null {
       regime,
       stages,
       cycles,
-      cooldown,
       width,
       length,
       yolk,
