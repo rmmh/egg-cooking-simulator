@@ -559,7 +559,15 @@ function heatStepper(
       let k: number;
       let capacity: number;
       if (region === "airCell") {
-        k = 0.028;
+        // Humid-air pocket: dry conduction + gap radiation + saturated vapor diffusion.
+        const tC = Math.max(0, Math.min(120, tRaw));
+        const tK = tC + 273.15;
+        const kDry = 0.024 + 7e-5 * tC;
+        const kRad = 4 * 0.9 * 5.670374419e-8 * tK * tK * tK * 0.005;
+        const pSat = 610.94 * Math.exp((17.625 * tC) / (tC + 243.04));
+        const dpSat = (pSat * 17.625 * 243.04) / ((tC + 243.04) * (tC + 243.04));
+        const kVap = Math.min(0.08, 0.25 * ((2.6e-5 * 2.35e6 * 0.018015) / (8.31446 * tK)) * dpSat);
+        k = kDry + kRad + kVap;
         capacity = 1200; // air ρ*cp ≈ 1.2 * 1005 J/(m^3 K)
       } else {
         k = inYolk ? 0.395 + 0.0008 * t : 0.5125 + 0.0013 * t;

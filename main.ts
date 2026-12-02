@@ -105,6 +105,7 @@ let result: Result,
   frame = 0;
 
 function scheduleRun() {
+  setSolving(true);
   clearTimeout(autoRunTimer);
   autoRunTimer = window.setTimeout(() => run(), 240);
 }
@@ -451,7 +452,6 @@ function loadPreset() {
   const def = DEFAULT_REGIMES[k] ?? DEFAULT_REGIMES[0];
   renderStages(def.stages.map((s) => ({ ...s })));
   input("cycles").value = String(def.cycles);
-  select("scale").value = k >= 4 ? "kelvin" : "kelvin";
   if (def.potPatch) {
     const s = readState();
     renderPotFields({ ...s.pot, ...def.potPatch }, s.altitude);
@@ -721,8 +721,27 @@ function updateLegend() {
   el("legend").innerHTML = items.join("");
 }
 
+let solvingStartedAt = 0;
+let solvingClearTimer = 0;
+
 function setSolving(active: boolean) {
-  el("settings").closest(".panel")?.classList.toggle("is-solving", active);
+  const panel = el("settings").closest(".panel");
+  if (!panel) return;
+  clearTimeout(solvingClearTimer);
+  if (active) {
+    solvingStartedAt = performance.now();
+    panel.classList.add("is-solving");
+  } else {
+    const remaining = Math.max(0, 420 - (performance.now() - solvingStartedAt));
+    if (remaining > 0) {
+      solvingClearTimer = window.setTimeout(
+        () => panel.classList.remove("is-solving"),
+        remaining,
+      );
+    } else {
+      panel.classList.remove("is-solving");
+    }
+  }
 }
 
 function run() {
@@ -1368,12 +1387,16 @@ window.addEventListener("resize", () => {
   if (comparisons.length) renderComparisons();
 });
 
-// Initialize from URL hash if present, otherwise default paper Periodic preset.
+// Initialize from URL hash if present, otherwise default to a real Large ovoid fridge egg in °C mode.
 const fromHash = decodeRecipe(location.hash);
 if (fromHash) {
   applyState(fromHash);
 } else {
-  renderGeometryFields(50, 70, 15, 20);
+  select("egg-preset").value = "large";
+  select("scale").value = "celsius";
+  select("egg-age").value = "10";
+  sw("egg-realistic").checked = true;
+  renderGeometryFields(44, 58, 13.5, 4);
   renderPotFields({ ...DEFAULT_POT }, 0);
   loadPreset();
   updateExposureLabels();

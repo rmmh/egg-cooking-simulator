@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#faf6ee" />
-    <title>Ovum Lab · Egg cooking simulator</title>
+    <title>Egg cooking simulator</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -37,7 +37,7 @@
       <div class="egg-palette">
         <header class="top-bar">
           <div class="header-inner">
-            <a class="brand" href="./"><i class="eggmark"></i>Ovum Lab</a>
+            <a class="brand" href="./">Egg cooking simulator</a>
             <nav aria-label="Primary">
               <m3e-button variant="tonal" size="small" href="./"
                 >Simulator</m3e-button
@@ -95,13 +95,10 @@
         </header>
 
         <main>
-          <div class="intro">
-            <h1>Egg cooking simulator</h1>
-            <p>
-              Finite-element heat transfer, protein denaturation, and texture
-              prediction for periodic, sous vide, and traditional cooking.
-            </p>
-          </div>
+          <p class="intro-sub">
+            Finite-element heat transfer, protein denaturation, and texture
+            prediction for periodic, sous vide, and traditional cooking.
+          </p>
 
           <div class="workspace">
             <m3e-card variant="filled" class="setup-card">
@@ -221,13 +218,15 @@
                     <span slot="header">Egg properties</span>
                     <label
                       >Size preset<select id="egg-preset">
-                        <option value="paper">Paper (95 g · 50×70 mm)</option>
                         <option value="small">Small (45 g · 40×53 mm)</option>
                         <option value="medium">
                           Medium (55 g · 42×56 mm)
                         </option>
-                        <option value="large">Large (60 g · 44×58 mm)</option>
+                        <option value="large" selected>
+                          Large (60 g · 44×58 mm)
+                        </option>
                         <option value="xl">XL (70 g · 46×62 mm)</option>
+                        <option value="paper">Paper (95 g · 50×70 mm)</option>
                       </select></label
                     >
                     <div class="temp-chips">
@@ -331,10 +330,12 @@
 
                 <label class="scale"
                   >Thermal-property convention<select id="scale">
+                    <option value="celsius" selected>
+                      Source correlations (°C)
+                    </option>
                     <option value="kelvin">
                       Paper figure reconstruction (K)
                     </option>
-                    <option value="celsius">Source correlations (°C)</option>
                   </select></label
                 >
 

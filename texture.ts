@@ -133,8 +133,8 @@ export function predictTexture(input: TextureInput): TexturePrediction {
     1.3 * ovotransferrin + 9.5 * Math.pow(ovalbumin, 8);
 
   const scaleNote =
-    propertyScale === "celsius"
-      ? "Source °C property fits heat more slowly than the paper’s K-fit benchmarks (especially on the 50×70 mm egg); texture states reflect the actual simulated protein denaturation."
+    propertyScale === "kelvin"
+      ? "Using Di Lorenzo et al.’s Kelvin property convention for paper Figure 1–2 reproduction."
       : null;
 
   return {

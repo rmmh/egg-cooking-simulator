@@ -888,6 +888,13 @@ fieldset m3e-button {
   margin-top: 14px;
 }
 
+.intro-sub {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  max-width: 66ch;
+}
+
 /* Setup pane subtle background animation while worker updates */
 .panel {
   position: relative;
@@ -896,13 +903,13 @@ fieldset m3e-button {
 .panel.is-solving .card-body {
   background: linear-gradient(
     115deg,
-    transparent 0%,
-    rgba(52, 96, 66, 0.055) 45%,
-    rgba(148, 89, 44, 0.045) 55%,
-    transparent 100%
+    transparent 15%,
+    rgba(52, 96, 66, 0.13) 45%,
+    rgba(148, 89, 44, 0.09) 55%,
+    transparent 85%
   );
-  background-size: 240% 240%;
-  animation: panel-solving-sheen 1.4s ease-in-out infinite;
+  background-size: 220% 220%;
+  animation: panel-solving-sheen 0.85s ease-in-out infinite;
 }
 
 @keyframes panel-solving-sheen {

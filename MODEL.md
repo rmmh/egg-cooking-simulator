@@ -44,7 +44,7 @@ Qualitative texture labels, nearest-benchmark matching (against `texture-referen
 ## Realistic extensions (Celsius mode & full-meridian ovoid)
 
 - **Effective liquid-phase natural convection**: Enabled by default in realistic Celsius mode (disabled in paper-reproduction Kelvin mode). While the albumen or yolk remains ungelled, buoyancy-driven circulation enhances effective thermal conductivity via $k_{\text{eff}} = k(T)\bigl[1 + b\,c_{\text{conv}}(1 - X)^2\bigr]$ where $b = \min(1, (T_{\max} - T_{\min}) / 20\text{ K})$ scales with the internal temperature driving gradient, $c_{\text{conv}} = 1.4$ in albumen and $0.45$ in yolk, shutting off smoothly as gelation ($X \to 1$) immobilizes the fluid.
-- **Full-meridian ovoid, air cell & buoyant yolk (`realisticGeometry`)**: Optionally replaces the quarter-meridian symmetric ellipsoid with a full-meridian ($\theta \in [-\pi/2, +\pi/2]$) asymmetric ovoid contour $r(\theta) = R\cos\theta\,(1 - 0.13\sin\theta)$, an insulating blunt-end air cell ($k = 0.028\text{ W/(m K)}$, $\rho c_p = 1200\text{ J/(m}^3\text{K)}$) whose height grows with `eggAgeDays`, and an age-dependent upward buoyant yolk offset.
+- **Full-meridian ovoid, air cell & buoyant yolk (`realisticGeometry`)**: Optionally replaces the quarter-meridian symmetric ellipsoid with a full-meridian ($\theta \in [-\pi/2, +\pi/2]$) asymmetric ovoid contour $r(\theta) = R\cos\theta\,(1 - 0.13\sin\theta)$, an insulating blunt-end air cell ($\rho c_p = 1200\text{ J/(m}^3\text{K)}$, effective $k$ combining dry-air conduction, gap radiation, and saturated water-vapor diffusion) whose height grows with `eggAgeDays`, and an age-dependent upward buoyant yolk offset.
 
 ## Food safety, pot dynamics and altitude
 
