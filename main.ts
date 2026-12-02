@@ -553,26 +553,35 @@ function switchUnits(next: UnitSystem) {
   if (comparisons.length) renderComparisons();
 }
 
+let potFromPreset = false;
+
 function loadPreset() {
   const k = select("regime").selectedIndex;
   const def = DEFAULT_REGIMES[k] ?? DEFAULT_REGIMES[0];
   renderStages(def.stages.map((s) => ({ ...s })));
   input("cycles").value = String(def.cycles);
   if (def.potPatch) {
-    const s = readState();
-    renderPotFields({ ...s.pot, ...def.potPatch }, s.altitude);
+    potFromPreset = true;
+    renderPotFields({ ...DEFAULT_POT, ...def.potPatch }, readAltitudeMeters());
+  } else if (potFromPreset) {
+    potFromPreset = false;
+    renderPotFields({ ...DEFAULT_POT }, readAltitudeMeters());
   }
 }
 
 el("unit-metric").addEventListener("click", () => switchUnits("metric"));
 el("unit-imperial").addEventListener("click", () => switchUnits("imperial"));
-sw("pot-enabled").addEventListener("change", updatePotEnabledUI);
+sw("pot-enabled").addEventListener("change", () => {
+  potFromPreset = false;
+  updatePotEnabledUI();
+});
 
 select("vessel-preset").onchange = () => {
   const preset = VESSEL_PRESETS.find(
     (p) => p.id === select("vessel-preset").value,
   );
   if (!preset) return;
+  potFromPreset = false;
   const s = readState();
   const nextPot: PotSettings = { ...s.pot, ...preset.patch, enabled: true };
   renderPotFields(nextPot, s.altitude);
