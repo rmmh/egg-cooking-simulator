@@ -916,7 +916,7 @@ fieldset m3e-button {
 
 /* Sources & references card */
 .sources-card {
-  margin-top: 28px;
+  margin: 28px 0 40px;
 }
 
 .sources-list {
