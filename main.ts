@@ -619,6 +619,8 @@ function renderComparisons() {
   gridEl.replaceChildren();
   const q = select("field").value as Field;
   const activeTime = result ? result.times[frame] : 0;
+  const pendingCanvases: { cv: HTMLCanvasElement; r: Result; fIdx: number }[] =
+    [];
   for (const item of comparisons) {
     const r = item.result;
     let fIdx = r.times.length - 1;
@@ -650,17 +652,17 @@ function renderComparisons() {
       `<div class="compare-item-head">` +
       `<div class="compare-item-title"><i class="compare-dot" style="background:${item.color}"></i><span title="${item.label}">${item.label}</span></div>` +
       `<div class="compare-item-actions">` +
-      `<m3e-button type="button" variant="text" size="extra-small" class="cmp-load">Load</m3e-button>` +
+      `<button type="button" class="cmp-load">Load</button>` +
       `<button type="button" class="compare-rm" aria-label="Remove">×</button>` +
       `</div></div>` +
-      `<div class="compare-stage"><canvas width="260" height="150"></canvas></div>` +
+      `<div class="compare-stage"><canvas></canvas></div>` +
       `<div class="compare-stats">` +
       `<div>Yolk: <strong>${tex.yolk.state}</strong> (${fmtForce(tex.yolk.hardnessN, units)})</div>` +
       `<div>Albumen: <strong>${tex.albumen.state}</strong> (${fmtForce(tex.albumen.hardnessN, units)})</div>` +
       `<div>Center: <strong>${fmtTemp(currC, units, 1)}</strong> · Peak ${fmtTemp(peakC, units, 0)}</div>` +
       `<div>Time: <strong>${totalMin}</strong> · Safety: <strong>${salm >= 5 ? "≥ 5-log" : fmtLog(salm)}</strong></div>` +
       `</div>` +
-      `<m3e-expansion-panel class="compare-details"><span slot="header">Details</span>` +
+      `<details class="compare-details"><summary>Details</summary>` +
       `<div class="compare-breakdown">` +
       `<div><span>Yolk gelation</span><strong>${(100 * yolkMean).toFixed(1)}%</strong></div>` +
       `<div><span>Albumen gelation</span><strong>${(100 * albumenMean).toFixed(1)}%</strong></div>` +
@@ -669,7 +671,7 @@ function renderComparisons() {
       `<div><span>Yolk hardening</span><strong>${(100 * yolkHardening).toFixed(1)}%</strong></div>` +
       `<div><span>Green-ring risk</span><strong>${gr.toFixed(0)}%</strong></div>` +
       `<div><span>Min surroundings</span><strong>${fmtTemp(minBath, units, 1)}</strong></div>` +
-      `</div></m3e-expansion-panel>`;
+      `</div></details>`;
     cardEl.querySelector(".compare-rm")!.addEventListener("click", () => {
       comparisons = comparisons.filter((c) => c.id !== item.id);
       renderComparisons();
@@ -680,7 +682,15 @@ function renderComparisons() {
       run();
     });
     gridEl.append(cardEl);
-    const cv = cardEl.querySelector("canvas") as HTMLCanvasElement;
+    pendingCanvases.push({
+      cv: cardEl.querySelector("canvas") as HTMLCanvasElement,
+      r,
+      fIdx,
+    });
+  }
+  // Render canvases only after all cards are mounted in the 2-column grid so
+  // every canvas measures its final laid-out width and preserves 1:1 egg aspect ratio.
+  for (const { cv, r, fIdx } of pendingCanvases) {
     renderEggToCanvas(cv, r, fIdx, q, false);
   }
 }
