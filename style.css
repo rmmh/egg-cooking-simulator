@@ -888,13 +888,6 @@ fieldset m3e-button {
   margin-top: 14px;
 }
 
-.intro-sub {
-  margin: 0 0 18px;
-  font-size: 14px;
-  color: var(--md-sys-color-on-surface-variant);
-  max-width: 66ch;
-}
-
 /* Setup pane subtle background animation while worker updates */
 .panel {
   position: relative;
