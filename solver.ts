@@ -994,7 +994,7 @@ export function solve(config: SolveConfig): SolveResult {
           for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
           shellAvg /= bLen;
           h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
-        } else if (isAirFryer) h = 50;
+        } else if (isAirFryer) h = 28;
         else if (isSteam || isPressure || isPressureRelease) h = 10000;
         else if (isTap) h = 1500;
         else if (isIce) h = 800;
