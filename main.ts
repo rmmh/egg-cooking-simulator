@@ -1103,7 +1103,7 @@ function renderEggToCanvas(
   const { ctx, w, h } = canvasCtx(cv);
   const low = q === "degree" ? 0 : Math.min(...r.bath, r.temperature[0][0]),
     high = q === "degree" ? 1 : Math.max(...r.bath, r.temperature[0][0]);
-  const padX = showLabels ? 90 : 20,
+  const padX = showLabels ? 44 : 20,
     padY = showLabels ? 44 : 18;
   const scale = Math.min((h - padY) / r.length, (w - padX) / r.width),
     rx = (r.width * scale) / 2,
@@ -1208,27 +1208,31 @@ function renderEggToCanvas(
     ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (showLabels && w > 355) {
-    const label = (x: number, y: number, dir: number, name: string) => {
-      ctx.strokeStyle = "#f5f3df88";
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + dir * 24, y - 12);
-      ctx.lineTo(x + dir * 45, y - 12);
-      ctx.stroke();
-      ctx.fillStyle = "#f8f6e8";
-      ctx.beginPath();
-      ctx.arc(x, y, 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = '12px "JetBrains Mono", monospace';
-      ctx.textAlign = dir > 0 ? "left" : "right";
-      ctx.fillText(name, x + dir * 48, y - 9);
+  if (showLabels) {
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const label = (name: string, y: number, size: number) => {
+      if (size < 8) return;
+      ctx.font = `600 ${size}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(name, cx, y);
     };
-    label(cx - rx * 0.22, yolkCy + rz * 0.12, -1, "Yolk");
-    label(cx + rx * 0.5, cy - rz * 0.52, 1, "Albumen");
+    const shellTop = cy - rz;
+    const yolkTop = yolkCy - r.yolk * scale;
+    label(
+      "Albumen",
+      (shellTop + yolkTop) / 2,
+      Math.min(13, (yolkTop - shellTop) * 0.7),
+    );
+    label("Yolk", yolkCy, Math.min(13, r.yolk * scale * 0.8));
     if (r.fullMeridian && r.airCellZ > -r.length / 2) {
-      const airMidY = (cy - r.airCellZ * scale + (cy + rz)) * 0.5;
-      label(cx + rx * 0.24, airMidY, 1, "Air cell");
+      const airTop = cy - r.airCellZ * scale;
+      const shellBottom = cy + rz;
+      label(
+        "Air cell",
+        (airTop + shellBottom) / 2,
+        Math.min(12, (shellBottom - airTop) * 0.7),
+      );
     }
   }
   return { cx, cy, scale, low, high };
