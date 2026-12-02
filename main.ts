@@ -318,6 +318,7 @@ function stageEditor(
       `<option value="pressure"${medium === "pressure" ? " selected" : ""}>Pressure steam (come-up + hold)</option>` +
       `<option value="pressureRelease"${medium === "pressureRelease" ? " selected" : ""}>Natural pressure release</option>` +
       `<option value="airFryer"${medium === "airFryer" ? " selected" : ""}>Air fryer / convection oven</option>` +
+      `<option value="oven"${medium === "oven" ? " selected" : ""}>Conventional oven (still air)</option>` +
       `<option value="air"${medium === "air" ? " selected" : ""}>Air cool (carryover)</option>` +
       `<option value="tap"${medium === "tap" ? " selected" : ""}>Running tap (12 °C / 54 °F)</option>` +
       `<option value="ice"${medium === "ice" ? " selected" : ""}>Ice bath (0 °C / 32 °F)</option>` +
@@ -362,6 +363,7 @@ function stageEditor(
         pressure: 117,
         pressureRelease: 117,
         airFryer: 130,
+        oven: 163,
       };
       const nextMed = medEl.value as StageMedium;
       const nextC = defaults[nextMed];

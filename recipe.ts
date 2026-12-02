@@ -16,7 +16,8 @@ export type StageMedium =
   | "coldStart"
   | "airFryer"
   | "tap"
-  | "pressureRelease";
+  | "pressureRelease"
+  | "oven";
 export type CooldownMode =
   | "none"
   | "air5"
@@ -261,6 +262,11 @@ export const DEFAULT_REGIMES: {
     cycles: 1,
   },
   {
+    name: "Baked in oven (163 °C)",
+    stages: [{ temperature: 163, minutes: 24, medium: "oven" }],
+    cycles: 1,
+  },
+  {
     name: "Custom sequence",
     stages: [
       { temperature: 80, minutes: 5, medium: "water" },
@@ -298,6 +304,7 @@ const MEDIA_LIST: StageMedium[] = [
   "airFryer",
   "tap",
   "pressureRelease",
+  "oven",
 ];
 const COOLDOWN_LIST: CooldownMode[] = [
   "none",

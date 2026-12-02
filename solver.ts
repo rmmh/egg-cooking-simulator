@@ -11,7 +11,8 @@ export type StageMedium =
   | "coldStart"
   | "airFryer"
   | "tap"
-  | "pressureRelease";
+  | "pressureRelease"
+  | "oven";
 export type PanMaterial =
   | "stainless"
   | "castIron"
@@ -222,10 +223,13 @@ export function airHeatTransferCoeff(
   shellC: number,
   airC: number,
   diameterM: number,
+  pressureRatio = 1,
 ): number {
   const tfK = (shellC + airC) / 2 + 273.15;
   const kAir = 0.0241 + 7.5e-5 * ((shellC + airC) / 2); // W/(m K)
-  const nu = 1.33e-5 + 9.5e-8 * ((shellC + airC) / 2); // m^2/s
+  // Kinematic viscosity & thermal diffusivity scale inversely with air density (P/P0).
+  const p = Math.max(0.3, Math.min(1.5, pressureRatio));
+  const nu = (1.33e-5 + 9.5e-8 * ((shellC + airC) / 2)) / p; // m^2/s
   const pr = 0.71;
   const alpha = nu / pr;
   const dT = Math.abs(shellC - airC);
@@ -694,6 +698,10 @@ export function solve(config: SolveConfig): SolveResult {
   );
   const useRobin = potEnabled || hasNonWater;
   const boilTemp = altitude !== 0 ? boilingPoint(altitude) : 100;
+  const pRatio =
+    altitude !== 0
+      ? Math.pow(1 - 2.25577e-5 * Math.max(-500, Math.min(6000, altitude)), 5.25588)
+      : 1;
   const radius = width / 2000,
     height = length / 2000;
   const mesh = makeMesh(
@@ -920,7 +928,8 @@ export function solve(config: SolveConfig): SolveResult {
       : firstStage.medium === "pressure" ||
           firstStage.medium === "pressureRelease" ||
           firstStage.medium === "air" ||
-          firstStage.medium === "airFryer"
+          firstStage.medium === "airFryer" ||
+          firstStage.medium === "oven"
         ? firstStage.temperature
         : firstStage.medium === "steam"
           ? boilTemp
@@ -934,6 +943,7 @@ export function solve(config: SolveConfig): SolveResult {
     const end = time + stage.seconds;
     const med = stage.medium ?? "water";
     const isAir = med === "air";
+    const isOven = med === "oven";
     const isAirFryer = med === "airFryer";
     const isIce = med === "ice";
     const isTap = med === "tap";
@@ -943,7 +953,7 @@ export function solve(config: SolveConfig): SolveResult {
     const isColdStart = med === "coldStart";
     const isWater = med === "water";
     const target =
-      isAir || isAirFryer || isPressure || isPressureRelease
+      isAir || isOven || isAirFryer || isPressure || isPressureRelease
         ? stage.temperature
         : isSteam
           ? boilTemp
@@ -988,16 +998,19 @@ export function solve(config: SolveConfig): SolveResult {
       previous.set(T);
       let h = 0;
       if (useRobin) {
-        if (isAir) {
+        if (isAir || isOven) {
           let shellAvg = 0;
           const bLen = mesh.boundaryWeights.length;
           for (let j = 0; j < bLen; j++) shellAvg += T[mesh.firstBoundary + j];
           shellAvg /= bLen;
-          h = airHeatTransferCoeff(shellAvg, bath, width / 1000);
+          h = airHeatTransferCoeff(shellAvg, bath, width / 1000, pRatio);
         } else if (isAirFryer) {
-          h = Number.isFinite(stage.h)
+          const baseH = Number.isFinite(stage.h)
             ? Math.max(5, Math.min(200, stage.h!))
             : 28;
+          // Forced convection scales with sqrt(air density); ~8 W/(m^2 K) radiation is altitude-invariant.
+          const radH = Math.min(8, baseH * 0.3);
+          h = radH + (baseH - radH) * Math.sqrt(pRatio);
         } else if (isSteam || isPressure || isPressureRelease) h = 10000;
         else if (isTap) h = 1500;
         else if (isIce) h = 800;
