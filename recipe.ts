@@ -461,7 +461,7 @@ export function encodeRecipe(state: RecipeState): string {
     const list = state.stages.slice(0, 255);
     out.push(Math.max(1, Math.min(255, Math.round(state.cycles))), list.length);
     for (const s of list) {
-      const t10 = Math.max(0, Math.min(1500, Math.round(s.temperature * 10)));
+      const t10 = Math.max(0, Math.min(2600, Math.round(s.temperature * 10)));
       const med = Math.max(0, MEDIA_LIST.indexOf(s.medium ?? "water"));
       pushU16((t10 & 0x0fff) | ((med & 0x0f) << 12));
       pushU16(Math.max(1, Math.round(s.minutes * 20)));

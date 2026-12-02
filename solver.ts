@@ -666,28 +666,27 @@ export function solve(config: SolveConfig): SolveResult {
     altitude,
     eggAgeDays,
   ];
-  if (
-    !geometry.every(Number.isFinite) ||
-    initial < -20 ||
-    initial > 150 ||
-    yolk <= 0 ||
-    2 * yolk >= Math.min(width, length) ||
-    !Number.isInteger(resolution) ||
-    resolution < 8 ||
-    resolution > 100 ||
-    step <= 0 ||
-    !Array.isArray(stages) ||
-    !stages.length ||
-    stages.some(
-      (s) =>
-        !Number.isFinite(s.seconds) ||
-        s.seconds <= 0 ||
-        !Number.isFinite(s.temperature) ||
-        s.temperature < -20 ||
-        s.temperature > 150,
-    )
-  )
-    throw Error("Check egg dimensions, mesh resolution and bath stages.");
+  if (!geometry.every(Number.isFinite))
+    throw Error("All egg dimensions and simulation settings must be valid numbers.");
+  if (initial < -20 || initial > 100)
+    throw Error("Initial egg temperature must be between -20 °C (-4 °F) and 100 °C (212 °F).");
+  if (yolk <= 0 || 2 * yolk >= Math.min(width, length))
+    throw Error("Yolk diameter must be positive and smaller than both egg width and length.");
+  if (!Number.isInteger(resolution) || resolution < 8 || resolution > 100)
+    throw Error("Mesh resolution must be an integer between 8 and 100.");
+  if (step <= 0)
+    throw Error("Time step must be greater than 0.");
+  if (!Array.isArray(stages) || !stages.length)
+    throw Error("Add at least one cooking stage.");
+  for (let i = 0; i < stages.length; i++) {
+    const s = stages[i];
+    if (!Number.isFinite(s.seconds) || s.seconds <= 0)
+      throw Error(`Stage ${i + 1}: duration must be greater than 0.`);
+    if (!Number.isFinite(s.temperature) || s.temperature < -20 || s.temperature > 260)
+      throw Error(
+        `Stage ${i + 1}: temperature must be between -20 °C (-4 °F) and 260 °C (500 °F).`,
+      );
+  }
   const potEnabled = Boolean(pot && pot.enabled);
   const hasNonWater = stages.some(
     (s) => s.medium && s.medium !== "water",

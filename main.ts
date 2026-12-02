@@ -324,7 +324,7 @@ function stageEditor(
       "t" + idx,
       roundDisplay(toDisplayTemp(tempC, units), 1),
       imp ? 32 : 0,
-      imp ? 302 : 150,
+      imp ? 500 : 260,
     ) +
     numberBox("Time (min)", "m" + idx, roundDisplay(minutes, 2), 0.05, 180) +
     mediumSelect;
