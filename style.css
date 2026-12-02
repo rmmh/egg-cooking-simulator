@@ -515,9 +515,14 @@ fieldset m3e-button {
 }
 
 .scrubber-col {
+  flex: 1;
   display: grid;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
+}
+
+.scrubber-col m3e-slider {
+  width: 100%;
 }
 
 .stage-track {
