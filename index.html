@@ -390,16 +390,23 @@
                       <rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5" />
                     </svg>
                   </m3e-icon-button>
-                  <m3e-slider
-                    id="time-slider"
-                    size="small"
-                    min="0"
-                    max="1"
-                    step="1"
-                    aria-label="Simulation time"
-                  >
-                    <m3e-slider-thumb id="time" value="1"></m3e-slider-thumb>
-                  </m3e-slider>
+                  <div class="scrubber-col">
+                    <m3e-slider
+                      id="time-slider"
+                      size="small"
+                      min="0"
+                      max="1"
+                      step="1"
+                      aria-label="Simulation time"
+                    >
+                      <m3e-slider-thumb id="time" value="1"></m3e-slider-thumb>
+                    </m3e-slider>
+                    <div
+                      id="stage-track"
+                      class="stage-track"
+                      aria-label="Cooking stages timeline"
+                    ></div>
+                  </div>
                   <output id="clock">—</output>
                 </div>
                 <div class="metrics">

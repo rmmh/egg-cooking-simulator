@@ -514,6 +514,44 @@ fieldset m3e-button {
   font-variant-numeric: tabular-nums;
 }
 
+.scrubber-col {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stage-track {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+  padding: 0 8px;
+  align-items: stretch;
+}
+
+.stage-seg {
+  border: 0;
+  border-radius: 5px;
+  padding: 0 5px;
+  font: 600 10px/16px "JetBrains Mono", monospace;
+  color: #fffdf8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 120ms ease, transform 120ms ease;
+  min-width: 3px;
+}
+
+.stage-seg:hover {
+  opacity: 0.95;
+}
+
+.stage-seg.active {
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--md-sys-color-on-surface);
+}
+
 /* Texture & Gelation */
 .card-body {
   padding: 22px 24px;

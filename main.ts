@@ -523,6 +523,7 @@ function switchUnits(next: UnitSystem) {
   current.units = next;
   applyState(current);
   if (result) {
+    renderStageTrack();
     updateLegend();
     draw();
   }
@@ -816,6 +817,88 @@ function updateLegend() {
 let solvingStartedAt = 0;
 let solvingClearTimer = 0;
 
+let activeStages: Stage[] = [];
+
+function stageColor(st: Stage): string {
+  const m = st.medium ?? "water";
+  if (m === "ice") return "#4a7da6";
+  if (m === "tap") return "#588cb0";
+  if (m === "air") return "#7e968c";
+  if (m === "pressure" || m === "pressureRelease") return "#a8442a";
+  if (m === "airFryer" || m === "oven") return "#c4632b";
+  if (m === "combi" || m === "steam") return "#b85d38";
+  if (m === "oil") return "#b57c2a";
+  if (st.temperature >= 85) return "#c25432";
+  if (st.temperature >= 55) return "#c98936";
+  return "#5c88a6";
+}
+
+function stageShortLabel(st: Stage): string {
+  const m = st.medium ?? "water";
+  const name: Record<StageMedium, string> = {
+    water: "Water",
+    coldStart: "Cold start",
+    steam: "Steam",
+    pressure: "Pressure",
+    pressureRelease: "Release",
+    airFryer: "Air fryer",
+    oven: "Oven",
+    combi: "Combi",
+    oil: "Oil",
+    air: "Air cool",
+    tap: "Tap",
+    ice: "Ice",
+  };
+  return `${name[m]} ${Math.round(toDisplayTemp(st.temperature, units))}°`;
+}
+
+function renderStageTrack() {
+  const track = el("stage-track");
+  track.replaceChildren();
+  if (!result || !activeStages.length) return;
+  const totalSec = activeStages.reduce((a, s) => a + s.seconds, 0) || 1;
+  const simEnd = result.times.at(-1) || totalSec;
+  let acc = 0;
+  activeStages.forEach((st, idx) => {
+    const startSec = acc;
+    acc += st.seconds;
+    const frac = st.seconds / totalSec;
+    const seg = document.createElement("button");
+    seg.type = "button";
+    seg.className = "stage-seg";
+    seg.style.flex = `${st.seconds} 1 0%`;
+    seg.style.background = stageColor(st);
+    const label = stageShortLabel(st);
+    const mins = (st.seconds / 60).toFixed(st.seconds % 60 === 0 ? 0 : 1);
+    seg.title = `Stage ${idx + 1}: ${label} (${mins} min)`;
+    if (frac >= 0.14) seg.textContent = label;
+    seg.dataset.start = String((startSec / totalSec) * simEnd);
+    seg.dataset.end = String((acc / totalSec) * simEnd);
+    seg.onclick = () => {
+      stop();
+      const targetT = Number(seg.dataset.start);
+      const idxFrame = result.times.findIndex((t) => t >= targetT);
+      frame = idxFrame >= 0 ? idxFrame : 0;
+      draw();
+      if (compareSynced && comparisons.length) renderComparisons();
+    };
+    track.append(seg);
+  });
+}
+
+function updateActiveStageSeg() {
+  if (!result) return;
+  const t = result.times[frame];
+  const segs = el("stage-track").children;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i] as HTMLElement;
+    const s0 = Number(seg.dataset.start);
+    const s1 = Number(seg.dataset.end);
+    const isLast = i === segs.length - 1;
+    seg.classList.toggle("active", t >= s0 && (isLast ? t <= s1 + 1e-6 : t < s1));
+  }
+}
+
 function setSolving(active: boolean) {
   const sheet = el("settings");
   clearTimeout(solvingClearTimer);
@@ -863,6 +946,7 @@ function run() {
       "Use up to 4 hours and 200 stages per simulation.";
     return;
   }
+  activeStages = stages;
   stop();
   worker?.terminate();
   worker = new Worker(new URL("./solver.ts", import.meta.url), {
@@ -882,6 +966,7 @@ function run() {
     el<M3eSliderElement>("time-slider").max = frame;
     el<M3eSliderThumbElement>("time").value = frame;
     el("status").textContent = "Simulation complete";
+    renderStageTrack();
     updateLegend();
     draw();
   };
@@ -1410,6 +1495,7 @@ function draw() {
   } else {
     recEl.hidden = true;
   }
+  updateActiveStageSeg();
   updateLegend();
   slice();
   chart();
